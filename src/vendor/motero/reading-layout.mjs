@@ -415,8 +415,13 @@ function findRunningHeadRule(image, lines) {
             // Image-only body pages still have a text running head and a tiny
             // outer folio. Require that pair and visible content below the rule
             // before accepting a separator without ordinary body text.
+            // Readable plate labels are not folios; private-use glyphs may be
+            // font-encoded folios and still require the paired geometry below.
             const paired=above.some(head=>head.text.length>5 && above.some(folio=>folio!==head
-                && folio.text.length<=8 && (folio.rect[2]<.22 || folio.rect[0]>.78)
+                && folio.text.trim().length<=8
+                && (/^\d{1,5}$/.test(folio.text.trim()) || romanReference(folio.text)
+                    || /^\p{Co}+$/u.test(folio.text.trim()))
+                && (folio.rect[2]<.22 || folio.rect[0]>.78)
                 && (folio.rect[2]<head.rect[0] || folio.rect[0]>head.rect[2])
                 && Math.abs(folio.rect[1]+folio.rect[3]-head.rect[1]-head.rect[3])<.02));
             let contentRows=0;
