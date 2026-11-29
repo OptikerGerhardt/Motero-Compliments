@@ -12,12 +12,17 @@ function readerState(annotations = [], editable = true) {
   const state = {
     queue: new SerialQueue(), reader: { _iframeWindow: {} }, canEdit: () => editable,
     annotations: () => annotations, changedAnnotations() {},
-    internal: { _annotationManager: { deleteAnnotations(ids) {
+    unmarkBookmarks: ReaderState.prototype.unmarkBookmarks,
+    internal: { _annotationManager: { updateAnnotations(patches) {
+      for (const patch of patches) Object.assign(annotations.find(a => a.id === patch.id), patch);
+    }, deleteAnnotations(ids) {
       removed.push(...ids); ids.forEach(id => annotations.splice(annotations.findIndex(a => a.id === id), 1));
     } }, deleteAnnotations(ids) { removed.push(...ids); } },
     activeView: () => ({ win: {}, viewer: { currentPageNumber: 1, pagesCount: 3 },
       app: { pdfDocument: { getPage: async () => page } }, naturalBounds: async () => [.1, .1, .9, .9],
-      view: { _getPageLabel: () => 'i', _onAddAnnotation(a) { a.id = 'new'; created.push(a); annotations.push(a); } } })
+      view: { _getPageLabel: () => 'i', _onAddAnnotation(a) {
+        a.id = 'new'; a.dateCreated = new Date().toISOString(); created.push(a); annotations.push(a);
+      } } })
   };
   return { state, removed, created };
 }
@@ -30,10 +35,20 @@ test('read-only library and imported read-only bookmarks cannot be toggled', asy
     assert.deepEqual(removed, []); assert.deepEqual(created, []);
   }
 });
-test('a recolored Motero bookmark toggles without creating a duplicate', async () => {
-  const { state, removed, created } = readerState([bookmark()]);
+test('an imported edited bookmark is unmarked without creating a duplicate or deleting its note', async () => {
+  const note = bookmark();
+  const { state, removed, created } = readerState([note]);
   await ReaderState.prototype.toggleBookmark.call(state);
-  assert.deepEqual(removed, ['bookmark']); assert.equal(created.length, 0);
+  assert.deepEqual(removed, []); assert.equal(created.length, 0);
+  assert.equal(note.comment, 'imported'); assert.equal(note.color, '#ff0000');
+});
+test('removing a canonical bookmark from the sidebar retains the note and its other tags', async () => {
+  const note = { ...bookmark(), comment: 'Keep this text', tags: [{name:'Bookmark'},{name:'Research'}] };
+  const { state, removed } = readerState([note]);
+  await ReaderState.prototype.removeBookmark.call(state, note.id);
+  assert.deepEqual(removed, []);
+  assert.deepEqual(note.tags, [{name:'Research'}]);
+  assert.equal(note.comment, 'Keep this text');
 });
 test('ordinary black notes survive bookmark creation and queued removal', async () => {
   const note = { id: 'note', type: 'note', color: '#000000', comment: 'ordinary', position: { pageIndex: 0 } };

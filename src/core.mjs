@@ -1,5 +1,5 @@
 import { normalizeCrops, validCrop, cropForPage } from './vendor/motero/manual-crop.mjs';
-import { isReaderBookmark } from './vendor/motero/reader-bookmark.mjs';
+import { BOOKMARK_TAG, isReaderBookmark } from './vendor/motero/reader-bookmark.mjs';
 export { isReaderBookmark, cropForPage };
 export const defaults = Object.freeze({ mode: 'off', fit: 'width', margin: 0.01,
   includeMarginalia: false, includeReferences: false, crops: {} });
@@ -36,6 +36,7 @@ export function bookmarkAnnotation(viewport, pageIndex, bounds, pageLabel, date,
   const a = viewport.convertToPdfPoint(right - size, top);
   const b = viewport.convertToPdfPoint(right, top + size);
   return { type: 'note', color: '#000000',
+    tags: [{ name: BOOKMARK_TAG }],
     comment: `${de ? 'Lesezeichen' : 'Bookmark'} · ${date}`, pageLabel,
     sortIndex: `${String(pageIndex).padStart(5, '0')}|000000|${String(Math.max(0, Math.floor(top))).padStart(5, '0')}`,
     position: { pageIndex, rects: [[Math.min(a[0], b[0]), Math.min(a[1], b[1]),
