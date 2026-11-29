@@ -304,10 +304,11 @@ export function getReadingExclusions(lines, model = { repeated: new Set() }, pag
 	let headers = lines.filter(line => {
 		let [ , y0, , y1] = line.rect;
         const h = y1-y0;
-        const next = lines.filter(l=>l!==line && l.text.length>30 && l.rect[1]>y1).sort((a,b)=>a.rect[1]-b.rect[1])[0];
+        const next = lines.filter(l=>l!==line && l.text.length>(headerRule?2:30) && l.rect[1]>y1).sort((a,b)=>a.rect[1]-b.rect[1])[0];
         const isolated = next && next.rect[1]-y1 > bodyHeight*.8;
         if (headerRule && y1 <= headerRule[0]+.003 && headerRule[0]-y1 < .055
-            && y1<.23 && h<=bodyHeight*1.2 && isolated
+            && y1<.23 && h<=Math.max(bodyHeight*1.2,.028)
+            && (!next || next.rect[1]-y1 > Math.min(bodyHeight*.8 || h*.8,h*.8))
             && !/^(?:chapter|kapitel|section|teil)\s|^\d+[.)]\s/i.test(line.text.trim())) return true;
         // A small detached author list is local evidence even on the first page
         // of a newly encountered chapter. Preserve ordinary small headings.
@@ -336,7 +337,8 @@ export function getReadingExclusions(lines, model = { repeated: new Set() }, pag
 			&& l.rect[3] > end && l.rect[0] < 0.85 && l.rect[2] > 0.15)) continue;
 		let next = lines.filter(l => !headers.includes(l) && !excluded.has(l) && l.rect[1] > end
 			&& l.rect[0] < 0.85 && l.rect[2] > 0.15).sort((a, b) => a.rect[1] - b.rect[1])[0];
-		if (next && next.rect[1] - end > height * 0.65) {
+		if (next && next.rect[1] - end > height * 0.65
+            || headerRule && end <= headerRule[0]+.003 && !next) {
             block.forEach(l => excluded.add(l));
             for (const head of block.filter(l=>hasRunningFolio(l,lines,bodyHeight))) {
                 for (const folio of lines) if (pageNumber(folio.text) && (folio.rect[2]<.18 || folio.rect[0]>.82)
@@ -401,30 +403,58 @@ function findRunningHeadRule(image, lines) {
     const {width,height,data} = image;
     if (!width || !height || !data) return null;
     const body = bodyLineHeight(lines);
-    if (!body) return null;
     let start = null;
     for (let y=0;y<Math.min(height,Math.ceil(height*.23));y++) {
         let ink=0;
-        for(let x=0;x<width;x++) if(data[y*width+x]<210) ink++;
+        for(let x=0;x<width;x++) if(data[y*width+x]<235) ink++;
         if(ink>width*.55) { if(start===null) start=y; }
         else if(start!==null) {
             const band=[start/height,y/height];
+            const above=lines.filter(l=>!l.vertical && l.rect[3]<=band[0]+.003
+                && band[0]-l.rect[3]<.055 && l.rect[3]-l.rect[1]<=.028);
+            // Image-only body pages still have a text running head and a tiny
+            // outer folio. Require that pair and visible content below the rule
+            // before accepting a separator without ordinary body text.
+            const paired=above.some(head=>head.text.length>5 && above.some(folio=>folio!==head
+                && folio.text.length<=8 && (folio.rect[2]<.22 || folio.rect[0]>.78)
+                && (folio.rect[2]<head.rect[0] || folio.rect[0]>head.rect[2])
+                && Math.abs(folio.rect[1]+folio.rect[3]-head.rect[1]-head.rect[3])<.02));
+            let contentRows=0;
+            if (paired) for(let row=y+Math.ceil(height*.008);row<Math.min(height,y+height*.12);row++) {
+                let ink=0;
+                for(let x=0;x<width;x++) if(data[row*width+x]<235) ink++;
+                if(ink>width*.05) contentRows++;
+            }
             if(y-start<=Math.max(3,height*.005)
                 && lines.some(l=>l.text.length>5 && l.rect[3]<=band[0]+.003 && band[0]-l.rect[3]<.055)
-                && lines.some(l=>l.text.length>30 && l.rect[1]>band[1] && l.rect[1]-band[1]<.065)) return band;
+                && (paired && contentRows>=3 || (body || lines.length>=4)
+                && lines.some(l=>l.text.length>2 && l.rect[1]>band[1] && l.rect[1]-band[1]<.065)
+                && new Set(lines.filter(l=>l.text.length>2 && l.rect[1]>band[1])
+                    .map(l=>Math.round(l.rect[1]/.006))).size>=3)) return band;
             start=null;
         }
     }
     return null;
 }
 
+// Unlabelled raster stars/dots survive OCR surprisingly often. Only consider
+// tiny disconnected marks beyond a well-supported prose column, never images
+// or text-free scans. A four-pixel guard protects italic overhang and body ink.
+
 export function getReadingBounds(image, lines, model, pageIndex = null, options = {}) {
 	image = compactReadingImage(image);
-	let ignored = getReadingExclusions(lines, model, pageIndex, {...options,headerRule:findRunningHeadRule(image,lines)});
+	const headerRule = findRunningHeadRule(image,lines);
+	let ignored = getReadingExclusions(lines, model, pageIndex, {...options,headerRule});
 	let { width, height } = image;
 	let data = new Uint8ClampedArray(image.data);
     const red = image.red && new Uint8ClampedArray(image.red);
     const whiten=(start,end)=>{data.fill(255,start,end);red?.fill(255,start,end);};
+    // Whiten only the detected separator of a confirmed excluded running head.
+    if (headerRule && ignored.some(r=>r[3]<=headerRule[0]+.003)
+        && !lines.some(l=>!ignored.includes(l.rect) && l.rect[1]<headerRule[1] && l.rect[3]>headerRule[0])) {
+        whiten(Math.max(0,Math.floor(headerRule[0]*height)-1)*width,
+            Math.min(height,Math.ceil(headerRule[1]*height)+1)*width);
+    }
 	// Neutral gray scan paper is not ink. Only normalize it when many distinct
 	// text-like horizontal bands support that interpretation; keep photos intact.
 	if (lines.length < 3) {
