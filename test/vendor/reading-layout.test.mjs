@@ -629,3 +629,24 @@ test('a ruled running head above an image retains the image and removes its enco
  const titleBounds=getReadingBounds(raster,[head],buildReadingModel([]),0);
  assert.ok(titleBounds[1]<.10,'an unpaired image heading stays visible');
 });
+
+test('a two-part readable illustration heading is not a running head merely because it has an outer label',()=>{
+ const title=line('Portrait of a botanist',[.28,.096,.51,.115]);
+ const label=line('Plate A',[.184,.096,.215,.115]);
+ const artwork=[.184,.145,.74,.70],rule=[.184,.123,.91,.124];
+ const lines=[title,label],raster=image([...lines.map(l=>l.rect),rule,artwork]);
+ for(const includeMarginalia of [false,true]){
+  const bounds=getReadingBounds(raster,lines,buildReadingModel([]),0,{includeMarginalia});
+  assert.ok(bounds[1]<.10,'genuine plate title and label must remain visible: '+JSON.stringify(bounds));
+  assert.ok(bounds[3]>=.70 && bounds[2]>=.74,'artwork remains visible');
+ }
+});
+test('a numeric outer folio still supports a ruled running head above an image',()=>{
+ const head=line('A recurring running title',[.28,.096,.51,.115]);
+ const folio=line('248',[.184,.096,.215,.115]);
+ const artwork=[.184,.145,.74,.70],rule=[.184,.123,.91,.124];
+ const lines=[head,folio],raster=image([...lines.map(l=>l.rect),rule,artwork]);
+ const bounds=getReadingBounds(raster,lines,buildReadingModel([]),0);
+ assert.ok(bounds[1]>.14 && bounds[1]<.15,JSON.stringify(bounds));
+ assert.ok(bounds[3]>=.70 && bounds[2]>=.74);
+});
