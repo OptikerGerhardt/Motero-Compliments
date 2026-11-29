@@ -267,6 +267,22 @@ async function run() {
     ok(JSON.parse(Zotero.Prefs.get(pref, true)).mode === 'off' && JSON.parse(Zotero.Prefs.get(pref, true)).crops.odd.length === 4, 'Original mode shows full pages without deleting stored frames');
     tab.click(); clickText(panel, 'Delete'); await wait(() => !bookmarks().length, 'sidebar delete');
     ok(internal._state.annotations.some(a => a.comment === 'Ordinary black note'), 'Sidebar delete preserves ordinary notes');
+    const edited = Components.utils.cloneInto({type:'note',color:'#5fb236',comment:'Edited bookmark from Android',
+      tags:[{name:'Bookmark'},{name:'Research'}],pageLabel:'1',sortIndex:'00000|000000|00100',
+      position:{pageIndex:0,rects:[[122,502,144,524]]}},win);
+    view._onAddAnnotation(edited,false);
+    const editedID = await wait(() => internal._state.annotations.find(a => a.comment === edited.comment)?.id, 'canonical note');
+    await wait(() => attachment.getAnnotations().some(a => a.key === editedID), 'persist canonical note');
+    doc.getElementById('viewMoteroBookmarks').click();
+    const editedCard = await wait(() => doc.querySelector(`[data-motero-bookmark-id="${editedID}"]`),
+      'tag-only bookmark in sidebar: '+JSON.stringify(internal._state.annotations.find(a=>a.id===editedID)?.tags));
+    clickText(editedCard, 'Delete');
+    await wait(() => {
+      const saved = attachment.getAnnotations().find(a => a.key === editedID);
+      return saved && saved.annotationComment === 'Edited bookmark from Android'
+        && JSON.stringify(saved.getTags().map(t => t.tag)) === '["Research"]';
+    }, 'unmark preserving the edited note and its other tags');
+    ok(true, 'Zotero database retains edited canonical bookmark note after removing the marker');
     toggle(0).click(); toggle(0).click(); toggle(0).click();
     await wait(() => bookmarks().length === 1, 'rapid toggles'); await Zotero.Promise.delay(300);
     ok(bookmarks().length === 1, 'Rapid bookmark clicks serialize');
