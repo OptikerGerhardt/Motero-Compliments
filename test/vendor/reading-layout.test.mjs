@@ -597,3 +597,56 @@ test('a large title period is not misidentified as a tiny gutter dot', () => {
  const title=line('A large, complete and important chapter title',[.2,.25,.92,.31]);
  assert.ok(!getReadingExclusions([...body,title,dot],buildReadingModel([]),0).includes(dot.rect));
 });
+
+// D#17: port missing raster/text cases from Motero Reader 1fb693098e4fc2137f219163561cbaebd6c3754e (AGPL).
+test('running heads above a rule survive unreadable font encoding and smaller bibliography type',()=>{
+ const head=line('M\ue5ec\ue691\ue5ff\ue6af\ue69b A\ue66b\ue609\ue691\ue613\ue5ec\ue69b B\ue674\ue691\ue66b',[.28,.096,.51,.115]);
+ const folio=line('\uf05f\uf094',[.184,.096,.207,.115]);
+ const title=line('Literatur',[.184,.137,.31,.159]);
+ const entries=Array.from({length:22},(_,i)=>line('A sufficiently long bibliography entry that must remain visible.',[.184,.17+i*.022,.91,.181+i*.022]));
+ const lines=[head,folio,title,...entries],raster=image([...lines.map(l=>l.rect),[.184,.123,.91,.124]]);
+ const bounds=getReadingBounds(raster,lines,buildReadingModel([]),0);
+ assert.ok(bounds[1]>.13 && bounds[1]<.14,JSON.stringify(bounds));
+ assert.ok(bounds[3]>.64,'the bibliography remains complete');
+});
+
+test('sparse index entries still provide evidence for a detached running-head rule',()=>{
+ const head=line('An index running title',[.28,.096,.51,.115]);
+ const lines=[head,line('248',[.184,.096,.22,.115]),...Array.from({length:8},(_,i)=>line('Index entry',[.184,.15+i*.03,.7,.163+i*.03]))];
+ const bounds=getReadingBounds(image([...lines.map(l=>l.rect),[.184,.123,.91,.124]]),lines,buildReadingModel([]),0);
+ assert.ok(bounds[1]>.14 && bounds[1]<.16,JSON.stringify(bounds));
+});
+
+test('a ruled running head above an image retains the image and removes its encoded folio',()=>{
+ const head=line('C\ue657\ue5ec\ue6af\ue69b Z\ue63a\ue6a5\ue6a5\ue613\ue657',[.28,.096,.51,.115]);
+ const folio=line('\uf06a\uf075\uf06a',[.184,.096,.215,.115]);
+ const artwork=[.184,.145,.74,.70],rule=[.184,.123,.91,.124];
+ const raster=image([head.rect,folio.rect,rule,artwork]);
+ const bounds=getReadingBounds(raster,[head,folio],buildReadingModel([]),0);
+ assert.ok(bounds[1]>.14 && bounds[1]<.15,JSON.stringify(bounds));
+ assert.ok(bounds[3]>=.70 && bounds[2]>=.74,'all image content is retained');
+ // A lone heading over an illustration is insufficient running-header evidence.
+ const titleBounds=getReadingBounds(raster,[head],buildReadingModel([]),0);
+ assert.ok(titleBounds[1]<.10,'an unpaired image heading stays visible');
+});
+
+test('a two-part readable illustration heading is not a running head merely because it has an outer label',()=>{
+ const title=line('Portrait of a botanist',[.28,.096,.51,.115]);
+ const label=line('Plate A',[.184,.096,.215,.115]);
+ const artwork=[.184,.145,.74,.70],rule=[.184,.123,.91,.124];
+ const lines=[title,label],raster=image([...lines.map(l=>l.rect),rule,artwork]);
+ for(const includeMarginalia of [false,true]){
+  const bounds=getReadingBounds(raster,lines,buildReadingModel([]),0,{includeMarginalia});
+  assert.ok(bounds[1]<.10,'genuine plate title and label must remain visible: '+JSON.stringify(bounds));
+  assert.ok(bounds[3]>=.70 && bounds[2]>=.74,'artwork remains visible');
+ }
+});
+test('a numeric outer folio still supports a ruled running head above an image',()=>{
+ const head=line('A recurring running title',[.28,.096,.51,.115]);
+ const folio=line('248',[.184,.096,.215,.115]);
+ const artwork=[.184,.145,.74,.70],rule=[.184,.123,.91,.124];
+ const lines=[head,folio],raster=image([...lines.map(l=>l.rect),rule,artwork]);
+ const bounds=getReadingBounds(raster,lines,buildReadingModel([]),0);
+ assert.ok(bounds[1]>.14 && bounds[1]<.15,JSON.stringify(bounds));
+ assert.ok(bounds[3]>=.70 && bounds[2]>=.74);
+});
