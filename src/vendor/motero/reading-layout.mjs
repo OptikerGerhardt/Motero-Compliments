@@ -437,9 +437,6 @@ function findRunningHeadRule(image, lines) {
     return null;
 }
 
-// Unlabelled raster stars/dots survive OCR surprisingly often. Only consider
-// tiny disconnected marks beyond a well-supported prose column, never images
-// or text-free scans. A four-pixel guard protects italic overhang and body ink.
 
 export function getReadingBounds(image, lines, model, pageIndex = null, options = {}) {
 	image = compactReadingImage(image);
