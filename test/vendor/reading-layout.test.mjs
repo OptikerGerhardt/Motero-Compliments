@@ -650,3 +650,132 @@ test('a numeric outer folio still supports a ruled running head above an image',
  assert.ok(bounds[1]>.14 && bounds[1]<.15,JSON.stringify(bounds));
  assert.ok(bounds[3]>=.70 && bounds[2]>=.74);
 });
+
+// Ported from published Motero Beta 341 Reader a09b1635 (AGPLv3), A#70 / D#17.
+test('fragmented Academy references follow mirrored body gutters and leave inline citations intact', () => {
+    const viewport = { width: 1000, height: 1000, scale: 1, transform: [1,0,0,1,0,0] };
+    for (const offset of [190,730]) {
+        const items = [['AA',0,12],['V',16,8],[':',26,3],['235',32,13], [',',46,3], ['12',52,8]]
+            .map(([str,x,width])=>({str,width,transform:[10,0,0,10,offset+x,400]}));
+        const [reference] = getReadingTextLines({items}, viewport);
+        assert.equal(reference.text,'AA V : 235 , 12');
+        const prose = [.2,.3,.4,.5,.6].map(y => line(
+            'This is an ordinary line of the main text in a large column.',
+            offset===190 ? [.27,y,.88,y+.02] : [.12,y,.71,y+.02]));
+        const note = line('A complete footnote mentioning AA V 235, 12.',[.18,.88,.81,.9]);
+        const lines = [...prose, note, reference];
+        assert.deepEqual(getReadingMarginalia(lines,buildReadingModel([]),0),[reference.rect]);
+        assert.ok(!getReadingExclusions(lines,buildReadingModel([]),0,{includeMarginalia:true}).includes(reference.rect));
+        assert.ok(!getReadingExclusions(lines).includes(note.rect));
+    }
+});
+
+test('complete Academy markers in mirrored gutters are excluded without losing nearby citations', () => {
+    for (const side of ['left','right']) {
+        const prose = [.2,.3,.4,.5,.6].map(y => line(
+            'This is an ordinary line of the main text in a large column.',
+            side==='left' ? [.27,y,.88,y+.02] : [.12,y,.71,y+.02]));
+        const marker = line('AA V: 235, 12', side==='left' ? [.19,.4,.25,.415] : [.73,.4,.79,.415]);
+        const inline = line('AA V: 235, 12', side==='left' ? [.30,.7,.37,.72] : [.62,.7,.69,.72]);
+        const note = line('Footnote: compare AA V: 235, 12 for the argument.',[.18,.88,.81,.90]);
+        const lines = [...prose, marker, inline, note], model = buildReadingModel([]);
+        assert.deepEqual(getReadingMarginalia(lines, model, 0), [marker.rect], side);
+        const excluded = getReadingExclusions(lines, model, 0);
+        assert.ok(excluded.includes(marker.rect), side);
+        assert.ok(!excluded.includes(inline.rect) && !excluded.includes(note.rect), side);
+        for (const item of prose) assert.ok(!excluded.includes(item.rect), side);
+        const included = getReadingExclusions(lines, model, 0, {includeMarginalia:true});
+        assert.ok(!included.includes(marker.rect) && !included.includes(note.rect), side);
+    }
+});
+
+
+test('an Academy citation touching adjacent prose is not a detached gutter marker', () => {
+    const model = buildReadingModel([]);
+    for (const side of ['left','right']) {
+        const prose = [.2,.3,.5,.6,.7].map(y => line(
+            'This is an ordinary line of the main text in a large column.',
+            side==='left' ? [.27,y,.88,y+.02] : [.12,y,.71,y+.02]));
+        const marker = line('AA V: 235, 12', side==='left' ? [.19,.4,.25,.415] : [.73,.4,.79,.415]);
+        const adjacent = line('This citation belongs to the same sentence.',
+            side==='left' ? [.251,.4,.88,.42] : [.12,.4,.729,.42]);
+        const lines = [...prose, marker, adjacent];
+        assert.ok(!getReadingExclusions(lines,model,0).includes(marker.rect),side);
+        assert.ok(!getReadingExclusions(lines,model,0).includes(adjacent.rect),side);
+    }
+});
+
+test('short adjacent text fragments protect Academy citations on both sides', () => {
+    const model = buildReadingModel([]);
+    for (const side of ['left','right']) {
+        const prose = [.2,.3,.5,.6,.7].map(y => line(
+            'This is an ordinary line of the main text in a large column.',
+            side==='left' ? [.27,y,.88,y+.02] : [.12,y,.71,y+.02]));
+        const marker = line('AA V: 235, 12', side==='left' ? [.19,.4,.25,.415] : [.73,.4,.79,.415]);
+        // OCR / mixed fonts can split a genuine inline citation from a
+        // single short adjacent word, even outside the dominant text column.
+        const adjacent = line('Kant', side==='left' ? [.251,.4,.28,.415] : [.70,.4,.729,.415]);
+        const lines = [...prose, marker, adjacent];
+        assert.ok(!getReadingExclusions(lines,model,0).includes(marker.rect),side);
+        assert.ok(!getReadingMarginalia(lines,model,0).includes(marker.rect),side);
+        // Without adjacent prose the same marker is a detached reference.
+        assert.ok(getReadingMarginalia([...prose,marker],model,0).includes(marker.rect),side);
+    }
+});
+
+test('sparse pages also preserve Academy citations touching short prose', () => {
+    const model = buildReadingModel([]);
+    for (const side of ['left', 'right']) {
+        // Two long lines force the sparse-page fallback rather than the
+        // dominant-column classifier. The adjacent short word still matters.
+        const prose = [.4, .6].map(y => line(
+            'A complete line of ordinary prose on a sparse page.',
+            side === 'left' ? [.31,y,.88,y+.02] : [.12,y,.68,y+.02]));
+        const marker = line('AA V: 235, 12',
+            side === 'left' ? [.19,.4,.25,.415] : [.73,.4,.79,.415]);
+        const adjacent = line('Kant',
+            side === 'left' ? [.251,.4,.28,.415] : [.70,.4,.729,.415]);
+        const lines = [...prose, marker, adjacent];
+        assert.ok(!getReadingExclusions(lines, model, 0).includes(marker.rect), side);
+        assert.ok(!getReadingMarginalia(lines, model, 0).includes(marker.rect), side);
+        assert.ok(!getReadingExclusions(lines, model, 0).includes(adjacent.rect), side);
+        // Identical geometry, without adjacent prose: a genuine detached
+        // edition marker is still excluded only when marginalia is disabled.
+        const detached = [...prose, marker];
+        assert.ok(getReadingMarginalia(detached, model, 0).includes(marker.rect), side);
+        assert.ok(!getReadingExclusions(detached, model, 0, {includeMarginalia:true})
+            .includes(marker.rect), side);
+    }
+});
+
+test('merged OCR Academy references split only when detached from the body on the same baseline', () => {
+    const viewport = {width:1000,height:1000,scale:1,transform:[1,0,0,-1,0,1000]};
+    const reference = 'AA V: 235, 12', prose = 'Ordinary prose';
+    const glyphs = (str,x,baseline) => [...str.replace(/\s/g,'')].map((u,i) =>
+        ({u,rect:[x+i*5,baseline,x+i*5+4,baseline+10],fontSize:10,baseline}));
+    for (const side of ['left','right']) {
+        const left = side === 'left', x = left ? 190 : 730;
+        for (const mode of ['detached','inline','superscript']) {
+            const ref = glyphs(reference,x,mode==='superscript'?605:600);
+            const width = glyphs(prose,0,600).at(-1).rect[2];
+            const gap = mode==='inline'?1:40;
+            const bodyX = left ? ref.at(-1).rect[2]+gap : x-gap-width;
+            const body = glyphs(prose,bodyX,600);
+            const chars = left ? [...ref,...body] : [...body,...ref];
+            const item = {str:left?reference+' '+prose:prose+' '+reference,
+                chars,width:chars.at(-1).rect[2]-chars[0].rect[0],
+                transform:[10,0,0,10,chars[0].rect[0],600]};
+            const lines = getReadingTextLines({items:[item]},viewport);
+            if(mode==='detached') {
+                assert.equal(lines.length,2,side);
+                const marker=lines.find(l=>l.text===reference), text=lines.find(l=>l.text===prose);
+                assert.ok(marker?.sideCandidate,side+': keep complete volume, page and line marker');
+                assert.ok(text&&!text.sideCandidate,side);
+                assert.ok(left?marker.rect[2]<text.rect[0]:text.rect[2]<marker.rect[0],side);
+            } else {
+                assert.equal(lines.length,1,side+' '+mode);
+                assert.equal(lines[0].text,item.str,side+' '+mode);
+            }
+        }
+    }
+});
