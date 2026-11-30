@@ -779,3 +779,36 @@ test('merged OCR Academy references split only when detached from the body on th
         }
     }
 });
+
+// Port from published Beta 341 Reader a09b1635 (AGPLv3).
+test('OCR Roman folios in the gutter split from text; inline Roman text stays joined', () => {
+    const viewport={width:600,height:800,scale:1,transform:[1,0,0,-1,0,800]};
+    const body=[...'alpha'].map((u,i)=>({u,rect:[310+i*7,300,316+i*7,310],fontSize:10,baseline:300}));
+    const input=(left)=>({items:[{str:'alpha XII',width:left+12-310,transform:[10,0,0,10,310,300],
+        chars:[...body,...[...'XII'].map((u,i)=>({u,rect:[left+i*4,300,left+i*4+3,310],fontSize:10,baseline:300}))]}]});
+    assert.deepEqual(getReadingTextLines(input(477),viewport).map(l=>l.text),['alpha','XII']);
+    assert.deepEqual(getReadingTextLines(input(347),viewport).map(l=>l.text),['alpha XII']);
+});
+
+test('merged outer Roman OCR folios preserve left/right inline text and superscripts',()=>{
+    const viewport={width:1000,height:1000,scale:1,transform:[1,0,0,-1,0,1000]};
+    const glyphs=(text,x,y)=>[...text.replace(/\s/g,'')].map((u,i)=>({u,rect:[x+i*6,y,x+i*6+5,y+10],fontSize:10,baseline:y}));
+    for(const side of ['left','right']){
+        for(const [marker,gap,dy,split] of [['XII',40,0,true],['XII',3,0,false],['XII',40,5,false],['CIVIL',40,0,false],['mix',40,0,false]]){
+            const left=side==='left', x=left?190:790;
+            const ref=glyphs(marker,x,600+dy);
+            const word='ordinary prose';
+            const width=glyphs(word,0,600).at(-1).rect[2];
+            const bodyX=left?ref.at(-1).rect[2]+gap:x-gap-width;
+            const chars=left?[...ref,...glyphs(word,bodyX,600)]:[...glyphs(word,bodyX,600),...ref];
+            const str=left?marker+' '+word:word+' '+marker;
+            const item={str,chars,width:chars.at(-1).rect[2]-chars[0].rect[0],transform:[10,0,0,10,chars[0].rect[0],600]};
+            const lines=getReadingTextLines({items:[item]},viewport);
+            assert.equal(lines.length,split?2:1,side+' '+marker+' '+gap+' '+dy);
+            if(split){
+                assert.ok(lines.find(l=>l.text===marker)?.sideCandidate);
+                assert.ok(!lines.find(l=>l.text===word)?.sideCandidate);
+            } else assert.equal(lines[0].text,str);
+        }
+    }
+});
