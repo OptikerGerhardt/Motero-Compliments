@@ -402,8 +402,12 @@ export function getReadingExclusions(lines, model = { repeated: new Set() }, pag
                 && other.rect[0] > x1 && other.rect[0]-x1 < .065)) continue;
             const right = -quantile(body.map(l=>-l.rect[2]));
             const edition = editionReference(line.text);
+            // Mixed-font and OCR text may split an inline citation from a single
+            // adjacent word. Preserve these too, but not another short folio or reference.
             const touchesText = edition && lines.some(other => other !== line && !other.sideCandidate
-                && other.text.length > 10 && other.rect[1] < y1 && other.rect[3] > y0
+                && (other.text.length > 10 || /\p{L}/u.test(other.text)
+                    && !marginalReference(other.text) && !pageNumber(other.text))
+                && other.rect[1] < y1 && other.rect[3] > y0
                 && Math.max(x0 - other.rect[2], other.rect[0] - x1) < .004);
             if (!touchesText && (x1 < left-.004 && x1 < (edition ? .30 : .22)
                 || x0 > right+.004 && x0 > (edition ? .70 : .78))
