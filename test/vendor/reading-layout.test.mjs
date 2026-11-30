@@ -688,3 +688,19 @@ test('complete Academy markers in mirrored gutters are excluded without losing n
         assert.ok(!included.includes(marker.rect) && !included.includes(note.rect), side);
     }
 });
+
+
+test('an Academy citation touching adjacent prose is not a detached gutter marker', () => {
+    const model = buildReadingModel([]);
+    for (const side of ['left','right']) {
+        const prose = [.2,.3,.5,.6,.7].map(y => line(
+            'This is an ordinary line of the main text in a large column.',
+            side==='left' ? [.27,y,.88,y+.02] : [.12,y,.71,y+.02]));
+        const marker = line('AA V: 235, 12', side==='left' ? [.19,.4,.25,.415] : [.73,.4,.79,.415]);
+        const adjacent = line('This citation belongs to the same sentence.',
+            side==='left' ? [.251,.4,.88,.42] : [.12,.4,.729,.42]);
+        const lines = [...prose, marker, adjacent];
+        assert.ok(!getReadingExclusions(lines,model,0).includes(marker.rect),side);
+        assert.ok(!getReadingExclusions(lines,model,0).includes(adjacent.rect),side);
+    }
+});
