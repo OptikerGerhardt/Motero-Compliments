@@ -704,3 +704,21 @@ test('an Academy citation touching adjacent prose is not a detached gutter marke
         assert.ok(!getReadingExclusions(lines,model,0).includes(adjacent.rect),side);
     }
 });
+
+test('short adjacent text fragments protect Academy citations on both sides', () => {
+    const model = buildReadingModel([]);
+    for (const side of ['left','right']) {
+        const prose = [.2,.3,.5,.6,.7].map(y => line(
+            'This is an ordinary line of the main text in a large column.',
+            side==='left' ? [.27,y,.88,y+.02] : [.12,y,.71,y+.02]));
+        const marker = line('AA V: 235, 12', side==='left' ? [.19,.4,.25,.415] : [.73,.4,.79,.415]);
+        // OCR / mixed fonts can split a genuine inline citation from a
+        // single short adjacent word, even outside the dominant text column.
+        const adjacent = line('Kant', side==='left' ? [.251,.4,.28,.415] : [.70,.4,.729,.415]);
+        const lines = [...prose, marker, adjacent];
+        assert.ok(!getReadingExclusions(lines,model,0).includes(marker.rect),side);
+        assert.ok(!getReadingMarginalia(lines,model,0).includes(marker.rect),side);
+        // Without adjacent prose the same marker is a detached reference.
+        assert.ok(getReadingMarginalia([...prose,marker],model,0).includes(marker.rect),side);
+    }
+});
