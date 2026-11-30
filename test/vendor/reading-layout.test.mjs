@@ -747,3 +747,35 @@ test('sparse pages also preserve Academy citations touching short prose', () => 
             .includes(marker.rect), side);
     }
 });
+
+test('merged OCR Academy references split only when detached from the body on the same baseline', () => {
+    const viewport = {width:1000,height:1000,scale:1,transform:[1,0,0,-1,0,1000]};
+    const reference = 'AA V: 235, 12', prose = 'Ordinary prose';
+    const glyphs = (str,x,baseline) => [...str.replace(/\s/g,'')].map((u,i) =>
+        ({u,rect:[x+i*5,baseline,x+i*5+4,baseline+10],fontSize:10,baseline}));
+    for (const side of ['left','right']) {
+        const left = side === 'left', x = left ? 190 : 730;
+        for (const mode of ['detached','inline','superscript']) {
+            const ref = glyphs(reference,x,mode==='superscript'?605:600);
+            const width = glyphs(prose,0,600).at(-1).rect[2];
+            const gap = mode==='inline'?1:40;
+            const bodyX = left ? ref.at(-1).rect[2]+gap : x-gap-width;
+            const body = glyphs(prose,bodyX,600);
+            const chars = left ? [...ref,...body] : [...body,...ref];
+            const item = {str:left?reference+' '+prose:prose+' '+reference,
+                chars,width:chars.at(-1).rect[2]-chars[0].rect[0],
+                transform:[10,0,0,10,chars[0].rect[0],600]};
+            const lines = getReadingTextLines({items:[item]},viewport);
+            if(mode==='detached') {
+                assert.equal(lines.length,2,side);
+                const marker=lines.find(l=>l.text===reference), text=lines.find(l=>l.text===prose);
+                assert.ok(marker?.sideCandidate,side+': keep complete volume, page and line marker');
+                assert.ok(text&&!text.sideCandidate,side);
+                assert.ok(left?marker.rect[2]<text.rect[0]:text.rect[2]<marker.rect[0],side);
+            } else {
+                assert.equal(lines.length,1,side+' '+mode);
+                assert.equal(lines[0].text,item.str,side+' '+mode);
+            }
+        }
+    }
+});
