@@ -722,3 +722,28 @@ test('short adjacent text fragments protect Academy citations on both sides', ()
         assert.ok(getReadingMarginalia([...prose,marker],model,0).includes(marker.rect),side);
     }
 });
+
+test('sparse pages also preserve Academy citations touching short prose', () => {
+    const model = buildReadingModel([]);
+    for (const side of ['left', 'right']) {
+        // Two long lines force the sparse-page fallback rather than the
+        // dominant-column classifier. The adjacent short word still matters.
+        const prose = [.4, .6].map(y => line(
+            'A complete line of ordinary prose on a sparse page.',
+            side === 'left' ? [.31,y,.88,y+.02] : [.12,y,.68,y+.02]));
+        const marker = line('AA V: 235, 12',
+            side === 'left' ? [.19,.4,.25,.415] : [.73,.4,.79,.415]);
+        const adjacent = line('Kant',
+            side === 'left' ? [.251,.4,.28,.415] : [.70,.4,.729,.415]);
+        const lines = [...prose, marker, adjacent];
+        assert.ok(!getReadingExclusions(lines, model, 0).includes(marker.rect), side);
+        assert.ok(!getReadingMarginalia(lines, model, 0).includes(marker.rect), side);
+        assert.ok(!getReadingExclusions(lines, model, 0).includes(adjacent.rect), side);
+        // Identical geometry, without adjacent prose: a genuine detached
+        // edition marker is still excluded only when marginalia is disabled.
+        const detached = [...prose, marker];
+        assert.ok(getReadingMarginalia(detached, model, 0).includes(marker.rect), side);
+        assert.ok(!getReadingExclusions(detached, model, 0, {includeMarginalia:true})
+            .includes(marker.rect), side);
+    }
+});
