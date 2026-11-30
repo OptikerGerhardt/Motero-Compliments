@@ -29,8 +29,12 @@ const downloadStamp = text => {
 const romanFolio = '(?=[MDCLXVI])M{0,3}(?:CM|CD|D?C{0,3})(?:XC|XL|L?X{0,3})(?:IX|IV|V?I{0,3})';
 const editionFolio = '(?:\\d{1,4}|' + romanFolio + ')';
 const abReference = '[AB]\\s*' + editionFolio + '(?:\\s*[/–-]\\s*[AB]?\\s*' + editionFolio + ')?';
-const editionPattern = new RegExp('^(?:(?:(?:AA|Ak\\.?)\\s*)?(?:[IVXLC]+|\\d{1,3})\\s*[:,.]\\s*\\d{1,4}|'
-	+ abReference + '|\\[\\s*\\d{1,4}\\s*\\])$', 'i');
+const academyVolume = '(?:[IVXLC]+|\\d{1,3})';
+const academyPage = '\\d{1,4}(?:\\s*[,/]\\s*\\d{1,3})?';
+const academyReference = '(?:(?:AA|Ak\\.?)\\s*' + academyVolume + '(?:\\s*[:,.]\\s*|\\s+)' + academyPage
+    + '|' + academyVolume + '\\s*[:,.]\\s*' + academyPage + ')';
+const editionMarker = '(?:' + academyReference + '|' + abReference + '|[\\[⟦]\\s*\\d{1,4}\\s*[\\]⟧])';
+const editionPattern = new RegExp('^' + editionMarker + '$', 'i');
 const editionReference = text => editionPattern.test(text.trim());
 const romanReference = text => /^[IVXLCDM]{1,9}$/.test(text.trim())
     && new RegExp('^' + romanFolio + '$').test(text.trim());
@@ -94,22 +98,31 @@ export function getReadingTextLines(content, viewport) {
 		let text = item.str.trim();
 		// OCR often places a line number directly against the final word's text
 		// box. Keep outer reference spans separate before merging body words.
-		let sideCandidate = (rect[2] < 0.20 || rect[0] > 0.80)
-			&& rect[2] - rect[0] < 0.1 && (/^\d{1,3}$/.test(text) || marginalReference(text) || marginalSymbol(text));
+		let sideCandidate = rect[2] - rect[0] < 0.1 && (
+            (rect[2] < 0.30 || rect[0] > 0.70) && editionReference(text)
+            || (rect[2] < 0.20 || rect[0] > 0.80) && (/^\d{1,3}$/.test(text) || marginalReference(text) || marginalSymbol(text)));
 		spans.push({ text, rect, font: item.fontName || style.fontFamily || null, vertical: Math.abs(dy) > Math.abs(dx), sideCandidate });
 	}
     // PDF text extraction can split “B XI” into independent items. Combine only
     // short, horizontally adjacent gutter spans before ordinary row merging.
     const consumed = new Set();
-    for (const a of spans) {
-        if (!/^[AB]$/i.test(a.text) || !(a.rect[2] < .2 || a.rect[0] > .8)) continue;
-        const b = spans.find(b => b !== a && !consumed.has(b) && romanReference(b.text)
-            && b.rect[0] >= a.rect[2] - .002 && b.rect[0] - a.rect[2] < .025
-            && Math.abs((a.rect[1]+a.rect[3]-b.rect[1]-b.rect[3])/2) < Math.max(a.rect[3]-a.rect[1],b.rect[3]-b.rect[1]) * .45);
-        if (!b) continue;
-        a.text += ' ' + b.text;
-        a.rect = [a.rect[0],Math.min(a.rect[1],b.rect[1]),b.rect[2],Math.max(a.rect[3],b.rect[3])];
-        a.sideCandidate = true; consumed.add(b);
+    const gutter = spans.filter(s => !s.vertical && (s.rect[2] < .30 || s.rect[0] > .70))
+        .sort((a, b) => a.rect[0] - b.rect[0]);
+    for (const a of gutter) {
+        if (consumed.has(a) || !/^(?:[AB]|AA|Ak\.?|[\[⟦])$/i.test(a.text)) continue;
+        let text = a.text, rect = a.rect, parts = [];
+        for (const b of gutter) {
+            if (b === a || consumed.has(b) || !/^[\dIVXLCDM\s:,./\]⟧–-]+$/i.test(b.text)
+                || b.rect[0] < rect[2] - .002 || b.rect[0] - rect[2] >= .025 || b.rect[2] - a.rect[0] > .10
+                || Math.abs((a.rect[1]+a.rect[3]-b.rect[1]-b.rect[3])/2) >= Math.max(a.rect[3]-a.rect[1],b.rect[3]-b.rect[1]) * .45) continue;
+            text += ' ' + b.text;
+            rect = [rect[0], Math.min(rect[1], b.rect[1]), b.rect[2], Math.max(rect[3], b.rect[3])];
+            parts.push(b);
+            if (editionReference(text)) {
+                Object.assign(a, { text, rect, sideCandidate: true });
+                for (const part of parts) consumed.add(part);
+            }
+        }
     }
     spans = spans.filter(s => !consumed.has(s));
 	spans.sort((a, b) => a.rect[1] - b.rect[1] || a.rect[0] - b.rect[0]);
@@ -388,7 +401,12 @@ export function getReadingExclusions(lines, model = { repeated: new Set() }, pag
                 && Math.abs((other.rect[1]+other.rect[3]-y0-y1)/2) < bodyHeight
                 && other.rect[0] > x1 && other.rect[0]-x1 < .065)) continue;
             const right = -quantile(body.map(l=>-l.rect[2]));
-            if (x1 < left-.004 && x1 < .22 || x0 > right+.004 && x0 > .78
+            const edition = editionReference(line.text);
+            const touchesText = edition && lines.some(other => other !== line && !other.sideCandidate
+                && other.text.length > 10 && other.rect[1] < y1 && other.rect[3] > y0
+                && Math.max(x0 - other.rect[2], other.rect[0] - x1) < .004);
+            if (!touchesText && (x1 < left-.004 && x1 < (edition ? .30 : .22)
+                || x0 > right+.004 && x0 > (edition ? .70 : .78))
                 || marginalSymbol(line.text) && (x0 >= right-.002 && x0>.82 || x1 <= left+.002 && x1<.18)) excluded.add(line);
         }
         else {
