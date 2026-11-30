@@ -812,3 +812,28 @@ test('merged outer Roman OCR folios preserve left/right inline text and superscr
         }
     }
 });
+
+// Published Android Beta 341 Reader a09b1635 already handles trailing
+// marginal symbols even when the OCR item has no intervening whitespace.
+test('OCR symbols without a space split only when visibly detached from the body', () => {
+   const viewport={width:600,height:800,scale:1,transform:[1,0,0,-1,0,800]};
+   const body=[...'alpha'].map((u,i)=>({u,rect:[450+i*7,300,456+i*7,310],fontSize:10,baseline:300}));
+   for(const symbol of ['*','†','‡','∙']) {
+       for(const [x,dy,split] of [[570,0,true],[485,0,false],[570,5,false],[500,0,false]]) {
+           const chars=[...body,{u:symbol,rect:[x,300+dy,x+6,310+dy],fontSize:10,baseline:300+dy}];
+           const item={str:'alpha'+symbol,width:x+6-450,transform:[10,0,0,10,450,300],chars};
+           const lines=getReadingTextLines({items:[item]},viewport);
+           assert.equal(lines.length,split?2:1,JSON.stringify({symbol,x,dy}));
+           if(split) {
+               assert.equal(lines[0].text,'alpha');
+               assert.equal(lines[0].sideCandidate,false);
+               assert.equal(lines[1].text,symbol);
+               assert.equal(lines[1].sideCandidate,true);
+           } else assert.equal(lines[0].text,item.str);
+       }
+   }
+   // A period in ordinary prose is not a no-space margin-symbol suffix.
+   const chars=[...body,{u:'.',rect:[570,300,576,310],fontSize:10,baseline:300}];
+   assert.equal(getReadingTextLines({items:[{str:'alpha.',width:126,transform:[10,0,0,10,450,300],chars}]},viewport).length,1);
+});
+
