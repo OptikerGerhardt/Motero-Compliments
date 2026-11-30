@@ -79,7 +79,7 @@ export class ReaderState {
   }
   updateFlag(node, index) {
     node.setAttribute('aria-pressed', String(pageBookmarks(this.annotations(), index).length > 0));
-    node.disabled = !this.canEdit() || pageBookmarks(this.annotations(), index).some(a => a.readOnly);
+    node.disabled = !this.canEdit() || pageBookmarks(this.annotations(), index).some(a => a.readOnly || a.isExternal);
   }
   updateButtons() {
     if (this.closed) return;
