@@ -283,6 +283,53 @@ async function run() {
         && JSON.stringify(saved.getTags().map(t => t.tag)) === '["Research"]';
     }, 'unmark preserving the edited note and its other tags');
     ok(true, 'Zotero database retains edited canonical bookmark note after removing the marker');
+    // Exercise the page-corner action, not just the sidebar's single-note
+    // action. Imported duplicates may mix disposable and edited bookmarks.
+    await wait(() => toggle(0)?.getAttribute('aria-pressed') === 'false', 'corner unmarked after sidebar removal');
+    toggle(0).click();
+    const generatedID = await wait(() => bookmarks().find(a => a.position.pageIndex === 0)?.id,
+      'generated corner bookmark for mixed duplicates');
+    await wait(() => attachment.getAnnotations().some(a => a.key === generatedID), 'persist generated duplicate');
+    const duplicateFixtures = [
+      { comment: 'Keep my canonical duplicate', tags: [{name:'Bookmark'},{name:'Research'}],
+        color:'#2ea8e5', sortIndex:'00000|000000|00200', rects:[[150,470,172,492]] },
+      { comment: 'Lesezeichen · Keep my edited legacy duplicate', tags: [{name:'Research'}],
+        color:'#ff6666', sortIndex:'00000|000000|00300', rects:[[180,440,202,462]] }
+    ];
+    const duplicates = [];
+    for (const fixture of duplicateFixtures) {
+      view._onAddAnnotation(Components.utils.cloneInto({
+        type:'note', color:fixture.color, comment:fixture.comment, tags:fixture.tags,
+        pageLabel:'1', sortIndex:fixture.sortIndex, position:{pageIndex:0,rects:fixture.rects}
+      },win), false);
+      const id = await wait(() => internal._state.annotations.find(a => a.comment === fixture.comment)?.id,
+        'mixed duplicate created: '+fixture.comment);
+      const record = await wait(() => attachment.getAnnotations().find(a => a.key === id),
+        'mixed duplicate persisted: '+id);
+      // Capture the real persisted fields, not just the proposed fixture.
+      duplicates.push({id, comment:fixture.comment.replace(/^Lesezeichen · /,''),
+        color:record.annotationColor, position:record.annotationPosition,
+        pageLabel:record.annotationPageLabel, sortIndex:record.annotationSortIndex});
+    }
+    await wait(() => toggle(0)?.getAttribute('aria-pressed') === 'true'
+      && duplicates.every(x => doc.querySelector('[data-motero-bookmark-id="'+x.id+'"]')),
+      'both edited duplicates visible as bookmarks');
+    toggle(0).click();
+    await wait(() => {
+      const records = attachment.getAnnotations();
+      return !records.some(a => a.key === generatedID) && duplicates.every(x => {
+        const saved = records.find(a => a.key === x.id);
+        return saved && saved.annotationComment === x.comment
+          && JSON.stringify(saved.getTags().map(t => t.tag)) === '["Research"]'
+          && saved.annotationColor === x.color && saved.annotationPosition === x.position
+          && saved.annotationPageLabel === x.pageLabel && saved.annotationSortIndex === x.sortIndex;
+      });
+    }, 'corner removes only generated duplicate and preserves both edited notes, tags and geometry');
+    await wait(() => toggle(0)?.getAttribute('aria-pressed') === 'false'
+      && duplicates.every(x => !doc.querySelector('[data-motero-bookmark-id="'+x.id+'"]')),
+      'mixed duplicate flags and sidebar cards removed');
+    ok(true, 'One corner action preserves persisted canonical and legacy edited notes while deleting only a generated bookmark');
+
     toggle(0).click(); toggle(0).click(); toggle(0).click();
     await wait(() => bookmarks().length === 1, 'rapid toggles'); await Zotero.Promise.delay(300);
     ok(bookmarks().length === 1, 'Rapid bookmark clicks serialize');
