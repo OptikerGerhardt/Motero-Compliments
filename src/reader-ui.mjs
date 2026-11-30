@@ -100,7 +100,7 @@ export class ReaderUI {
         { class: 'motero-go', type: 'button', 'data-tabstop': '1' });
       go.addEventListener('click', () => state.reader.navigate({ pageIndex: mark.position.pageIndex }));
       const remove = element(doc, 'button', t('Löschen', 'Delete'), { type: 'button', 'data-tabstop': '1' });
-      remove.disabled = !state.canEdit() || mark.readOnly;
+      remove.disabled = !state.canEdit() || !!mark.readOnly || !!mark.isExternal;
       remove.addEventListener('click', () => state.removeBookmark(mark.id).catch(error => state.error(error)));
       header.append(icon, go, remove);
       const comment = (mark.comment || '').replace(/^(?:Bookmark|Lesezeichen)\s*·\s*/i, '');
