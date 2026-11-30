@@ -650,3 +650,41 @@ test('a numeric outer folio still supports a ruled running head above an image',
  assert.ok(bounds[1]>.14 && bounds[1]<.15,JSON.stringify(bounds));
  assert.ok(bounds[3]>=.70 && bounds[2]>=.74);
 });
+
+// Ported from published Motero Beta 341 Reader a09b1635 (AGPLv3), A#70 / D#17.
+test('fragmented Academy references follow mirrored body gutters and leave inline citations intact', () => {
+    const viewport = { width: 1000, height: 1000, scale: 1, transform: [1,0,0,1,0,0] };
+    for (const offset of [190,730]) {
+        const items = [['AA',0,12],['V',16,8],[':',26,3],['235',32,13], [',',46,3], ['12',52,8]]
+            .map(([str,x,width])=>({str,width,transform:[10,0,0,10,offset+x,400]}));
+        const [reference] = getReadingTextLines({items}, viewport);
+        assert.equal(reference.text,'AA V : 235 , 12');
+        const prose = [.2,.3,.4,.5,.6].map(y => line(
+            'This is an ordinary line of the main text in a large column.',
+            offset===190 ? [.27,y,.88,y+.02] : [.12,y,.71,y+.02]));
+        const note = line('A complete footnote mentioning AA V 235, 12.',[.18,.88,.81,.9]);
+        const lines = [...prose, note, reference];
+        assert.deepEqual(getReadingMarginalia(lines,buildReadingModel([]),0),[reference.rect]);
+        assert.ok(!getReadingExclusions(lines,buildReadingModel([]),0,{includeMarginalia:true}).includes(reference.rect));
+        assert.ok(!getReadingExclusions(lines).includes(note.rect));
+    }
+});
+
+test('complete Academy markers in mirrored gutters are excluded without losing nearby citations', () => {
+    for (const side of ['left','right']) {
+        const prose = [.2,.3,.4,.5,.6].map(y => line(
+            'This is an ordinary line of the main text in a large column.',
+            side==='left' ? [.27,y,.88,y+.02] : [.12,y,.71,y+.02]));
+        const marker = line('AA V: 235, 12', side==='left' ? [.19,.4,.25,.415] : [.73,.4,.79,.415]);
+        const inline = line('AA V: 235, 12', side==='left' ? [.30,.7,.37,.72] : [.62,.7,.69,.72]);
+        const note = line('Footnote: compare AA V: 235, 12 for the argument.',[.18,.88,.81,.90]);
+        const lines = [...prose, marker, inline, note], model = buildReadingModel([]);
+        assert.deepEqual(getReadingMarginalia(lines, model, 0), [marker.rect], side);
+        const excluded = getReadingExclusions(lines, model, 0);
+        assert.ok(excluded.includes(marker.rect), side);
+        assert.ok(!excluded.includes(inline.rect) && !excluded.includes(note.rect), side);
+        for (const item of prose) assert.ok(!excluded.includes(item.rect), side);
+        const included = getReadingExclusions(lines, model, 0, {includeMarginalia:true});
+        assert.ok(!included.includes(marker.rect) && !included.includes(note.rect), side);
+    }
+});
