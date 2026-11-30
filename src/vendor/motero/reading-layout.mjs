@@ -50,7 +50,9 @@ function splitOuterReference(item, viewport) {
 	let head = !tail && text.match(new RegExp('^(' + academyReference + ')\\s+(\\S.*)$', 'i'));
 	const academy = !!(tail || head);
 	if (!academy) {
-		tail = text.match(new RegExp('^(.*\\S)\\s+(' + pattern + ')$', 'i'));
+		tail = text.match(new RegExp('^(.*\\S)\\s+(' + pattern + ')$', 'i'))
+            // OCR may omit the separator; geometry below still must prove detachment.
+            || text.match(/^(.*[^\s*∗⋆✱✳✻✽•·∙⋅.†‡])([*∗⋆✱✳✻✽•·∙⋅†‡]+)$/u);
 		head = !tail && text.match(new RegExp('^(' + pattern + ')\\s+(\\S.*)$', 'i'));
 	}
 	if (!tail && !head) return null;
