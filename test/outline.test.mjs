@@ -41,3 +41,24 @@ test('PDF export appends a Unicode hierarchy while retaining existing outline en
   assert.equal(dest.lookup(3, PDFNumber).asNumber(), 370);
   assert.equal(result.getPage(0).node.lookup(name('Annots'), PDFArray).size(), 1);
 });
+
+test('export counts existing visible entries when the original outline omits its total', async () => {
+  const document = await PDFDocument.create();
+  document.addPage();
+  const initial = await appendOutline(await document.save(), [
+    { title: 'Closed section', level: 1, pageIndex: 0 },
+    { title: 'Hidden child', level: 2, pageIndex: 0 },
+    { title: 'Open section', level: 1, pageIndex: 0 },
+    { title: 'Visible child', level: 2, pageIndex: 0 }
+  ]);
+  const name = PDFName.of;
+  const input = await PDFDocument.load(initial);
+  const root = input.catalog.lookup(name('Outlines'), PDFDict);
+  root.delete(name('Count'));
+  root.lookup(name('First'), PDFDict).set(name('Count'), PDFNumber.of(-1));
+
+  const exported = await appendOutline(await input.save(), [{ title: 'New section', level: 1, pageIndex: 0 }]);
+  const output = (await PDFDocument.load(exported)).catalog.lookup(name('Outlines'), PDFDict);
+  assert.equal(output.lookup(name('First'), PDFDict).lookup(name('Count'), PDFNumber).asNumber(), -1);
+  assert.equal(output.lookup(name('Count'), PDFNumber).asNumber(), 4);
+});

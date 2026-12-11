@@ -2,6 +2,22 @@ import { PDFDict, PDFDocument, PDFHexString, PDFName, PDFNumber, PDFRef } from '
 import { outlineTree } from './outline.mjs';
 
 const name = PDFName.of;
+
+function visibleOutlineCount(context, first, last) {
+  const seen = new Set();
+  let count = 0;
+  for (let ref = first; ref; ) {
+    if (!(ref instanceof PDFRef) || seen.has(ref)) throw Error('The existing PDF outline has invalid entries');
+    seen.add(ref);
+    const entry = context.lookup(ref, PDFDict);
+    count += 1 + Math.max(0, entry.lookupMaybe(name('Count'), PDFNumber)?.asNumber() ?? 0);
+    const next = entry.get(name('Next'));
+    if (ref === last && !next) return count;
+    ref = next;
+  }
+  throw Error('The existing PDF outline has an invalid last entry');
+}
+
 export async function appendOutline(bytes, entries) {
   const pdf = await PDFDocument.load(new Uint8Array(bytes), { updateMetadata: false });
   const pages = pdf.getPages();
@@ -56,13 +72,13 @@ export async function appendOutline(bytes, entries) {
   if (!!existingFirst !== !!existingLast || (existingLast && !(existingLast instanceof PDFRef))) {
     throw Error('The existing PDF outline cannot be extended safely');
   }
+  // The root Count is optional. Only open descendants count towards it.
+  const oldCount = existingFirst ? visibleOutlineCount(context, existingFirst, existingLast) : 0;
   const previous = existingLast && context.lookup(existingLast, PDFDict);
-  if (previous?.has(name('Next'))) throw Error('The existing PDF outline has an invalid last entry');
   const added = writeSiblings(nodes, rootRef, existingLast);
   if (previous) previous.set(name('Next'), added.first);
   else root.set(name('First'), added.first);
   root.set(name('Last'), added.last);
-  const oldCount = root.lookupMaybe(name('Count'), PDFNumber)?.asNumber() ?? 0;
-  root.set(name('Count'), PDFNumber.of(Math.max(0, oldCount) + added.count));
+  root.set(name('Count'), PDFNumber.of(oldCount + added.count));
   return pdf.save({ updateFieldAppearances: false });
 }
