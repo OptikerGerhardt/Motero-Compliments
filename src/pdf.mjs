@@ -7,6 +7,7 @@ import { cropForPage, paddedBounds, pageBookmarks, isReaderBookmark } from './co
 import { waive, contentData, signal, drawingHook } from './bridge.mjs';
 import { PDF_CSS } from './styles.mjs';
 import { flagIcon } from './ui.mjs';
+import { attachAnnotationCopy } from './annotation-style.mjs';
 const FULL = [0, 0, 1, 1];
 
 // The PDF.js visibility method is private and may be absent or change shape.
@@ -135,6 +136,7 @@ export class PDFView {
     this.unload = () => this.destroy();
     this.win.addEventListener('unload', this.unload);
     this.previousScale = this.viewer.currentScaleValue;
+    this.detachAnnotationCopy = attachAnnotationCopy(state, this.win.document);
     this.schedule(true);
   }
   on(name, fn) {
@@ -387,6 +389,7 @@ export class PDFView {
     }
     for (const corner of this.corners.values()) corner.remove();
     this.corners.clear();
+    this.detachAnnotationCopy?.();
     for (const [page, { original, hook, own }] of this.noteHooks) {
       if (waive(page._pushNote) !== waive(hook)) continue; // Another extension now owns it.
       if (own) page._pushNote = original; else delete page._pushNote;

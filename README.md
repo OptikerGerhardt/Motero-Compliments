@@ -40,6 +40,11 @@ nicht automatisch verifiziert.
   Notizen zählen nicht dazu. Zurück zu Outline/Annotationen/Vorschaubildern über
   deren unveränderte native Schaltflächen wechseln.
 
+- **Anmerkungsstil kopieren.** Wähle eine PDF-Annotation und drücke **Strg+C**
+  (macOS **⌘C**) oder wähle **Anmerkungsstil kopieren** im Annotationsmenü.
+  Wähle an den Zielannotationen **Farbe und Tags übernehmen**. Neue Tags ergänzen
+  vorhandene Tags. Bei Notizen bleibt der Lesezeichenstatus erhalten.
+
 Zuschnitt und Modi werden lokal pro Bibliothek und Anhang gespeichert.
 Lesezeichen sind normale Zotero-Notizannotationen mit `Bookmark ·` bzw.
 `Lesezeichen ·`, kompatibel mit Motero. Vorhandene Farben bleiben erhalten;
