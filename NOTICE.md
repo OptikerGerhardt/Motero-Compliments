@@ -7,6 +7,8 @@ preserved. It is not affiliated with Zotero or Digital Scholar.
 `src/vendor/motero/` and `test/vendor/` preserve algorithms and regression tests
 from OptikerGerhardt/Motero's reader branch, commit
 6114aeb26daf02104c9757423183994b31df27e9 (AGPLv3), derived from Zotero Reader.
+The newer crop cases, scan-paper detection and text-column geometry also adapt
+the Motero Beta 346 Reader pin 338e46d8a7396857f0c71dfd72ec568ce923f5ec.
 Original authors retain their copyright. Source: https://github.com/OptikerGerhardt/Motero/tree/reader
 
 `src/vendor/crop-to-margin/ink-box.mjs` adapts the inkBox detector from

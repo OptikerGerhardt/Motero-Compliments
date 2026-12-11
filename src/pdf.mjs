@@ -1,6 +1,6 @@
 import { constrainReadingFrame } from './crop-policy.mjs';
 import { buildReadingModel, buildReadingProfiles, getReadingFit, getReadingSamples,
-  getReadingMarginalia, localReadingPages, resolveReadingBounds, rotateReadingBounds }
+  getReadingMarginalia, localReadingPages, readingPageKind, resolveReadingBounds, rotateReadingBounds }
   from './vendor/motero/reading-layout.mjs';
 import { CropCache } from './crop-cache.mjs';
 import { Geometry } from './geometry.mjs';
@@ -98,7 +98,8 @@ export class Analysis {
     const frames = [];
     for (const page of samples) {
       if (!stillCurrent()) return null;
-      frames.push({ index: page.index, bounds: await this.geometry.bounds(page.index, page.lines, model, options) });
+      const bounds = await this.geometry.bounds(page.index, page.lines, model, options);
+      frames.push({ index: page.index, bounds, kind: readingPageKind(page.lines, bounds) });
     }
     if (!stillCurrent()) return null;
     return { key: this.policyKey(options), model, profiles: buildReadingProfiles(frames) };
@@ -130,7 +131,7 @@ export class Analysis {
     for (const text of profile.model.repeated) model.repeated.add(text);
     const bounds = await this.geometry.bounds(index, page.lines, model, options);
     if (renderer !== this.renderer) throw Error('Analysis stopped');
-    const resolved = resolveReadingBounds(bounds, index, profile.profiles);
+    const resolved = resolveReadingBounds(bounds, index, profile.profiles, readingPageKind(page.lines, bounds));
     const stable = constrainReadingFrame(bounds, resolved, getReadingMarginalia(page.lines, model, index), options.includeReferences);
     this.cache.remember(cacheKey, stable);
     return stable;
