@@ -1,15 +1,9 @@
 import { contentData, waive } from './bridge.mjs';
 import { element } from './ui.mjs';
 import { detectHeadings, MAX_OUTLINE_ENTRIES, outlineEntries, validOutlineEntry } from './outline.mjs';
+import { canWriteOutline, refreshAttachmentOutline, snapshotOutlineSource, writeOutlineCopy, writeOutlineInPlace }
+  from './outline-file.mjs';
 import { getReadingTextLines } from './vendor/motero/reading-layout.mjs';
-
-export async function writeOutlineCopy(rootURI, source, destination, entries) {
-  if (source === destination) throw Error('Choose a new PDF path');
-  const scope = { setTimeout };
-  Services.scriptloader.loadSubScriptWithOptions(rootURI + 'outline-pdf.js', { target: scope, allowUnsafeURL: true });
-  const result = await scope.MoteroOutlinePDF.appendOutline(await IOUtils.read(source), entries);
-  await IOUtils.write(destination, result, { mode: 'create' });
-}
 
 async function saveCopy(state, entries) {
   const source = await state.reader._item.getFilePathAsync();
@@ -34,6 +28,7 @@ export function openOutlineEditor(state) {
   const { doc, t } = state;
   const pages = view.viewer.pagesCount;
   const entries = [];
+  let source, saving = false, scanning = false;
   const dialog = element(doc, 'dialog', undefined, { class: 'motero-crop-editor', 'data-motero-outline-editor': '' });
   dialog.append(element(doc, 'h2', t('PDF-Inhaltsverzeichnis', 'PDF outline')));
   const field = (parent, label, input) => {
@@ -94,7 +89,8 @@ export function openOutlineEditor(state) {
   });
 
   const scan = button(dialog, t('Überschriften im PDF suchen', 'Find headings in PDF'), async () => {
-    scan.disabled = true;
+    scanning = true;
+    syncControls();
     try {
       const found = [];
       for (let index = 0; index < pages && dialog.open && found.length < MAX_OUTLINE_ENTRIES; index++) {
@@ -108,22 +104,52 @@ export function openOutlineEditor(state) {
       if (dialog.open) add(found);
     }
     catch (error) { if (dialog.open) status.textContent = String(error.message || error); }
-    finally { scan.disabled = false; }
+    finally { scanning = false; syncControls(); }
   });
   const preview = element(doc, 'ol', undefined, { class: 'motero-outline-preview' });
   const status = element(doc, 'p', '', { role: 'status' });
   dialog.append(preview, status);
   const actions = element(doc, 'footer');
   dialog.append(actions);
-  const save = button(actions, t('PDF-Kopie speichern…', 'Save PDF copy…'), async () => {
-    save.disabled = true;
+  const save = button(actions, t('In dieser PDF speichern', 'Save to this PDF'), () => runSave(async data => {
+    await writeOutlineInPlace(state, source, data, pages);
+    refreshAttachmentOutline(state.reader._item.id).catch(error => {
+      Zotero.logError(error);
+      state.error(Error(t('Gliederung gespeichert. Öffne die PDF erneut, um sie anzuzeigen.',
+        'Outline saved. Reopen the PDF to show it.')));
+    });
+    return true;
+  }));
+  const copy = button(actions, t('PDF-Kopie speichern…', 'Save PDF copy…'), () => runSave(data => saveCopy(state, data)));
+  const close = button(actions, t('Schließen', 'Close'), () => dialog.close());
+
+  async function runSave(action) {
+    if (saving || scanning || !entries.length) return;
+    saving = true;
+    syncControls();
+    status.textContent = t('Gliederung wird gespeichert …', 'Saving outline…');
     try {
-      if (await saveCopy(state, entries.map(entry => ({ ...entry })))) dialog.close();
+      if (await action(entries.map(entry => ({ ...entry })))) dialog.close();
+      else status.textContent = '';
     }
-    catch (error) { status.textContent = String(error.message || error); }
-    finally { save.disabled = !entries.length; }
-  });
-  button(actions, t('Schließen', 'Close'), () => dialog.close());
+    catch (error) {
+      status.textContent = error.code === 'SIGNED_PDF'
+        ? t('Die PDF ist digital signiert. Du kannst eine PDF-Kopie speichern.',
+          'The PDF is digitally signed. You can save a PDF copy.')
+        : String(error.message || error);
+    }
+    finally { saving = false; syncControls(); }
+  }
+
+  function syncControls() {
+    save.disabled = saving || scanning || !entries.length || !source || !canWriteOutline(state);
+    copy.disabled = saving || scanning || !entries.length;
+    scan.disabled = saving || scanning;
+    close.disabled = saving;
+    manual.disabled = saving;
+    rules.disabled = saving;
+    preview.inert = saving;
+  }
 
   function render() {
     preview.replaceChildren();
@@ -139,7 +165,7 @@ export function openOutlineEditor(state) {
       button(item, t('Entfernen', 'Remove'), () => { entries.splice(index, 1); render(); });
       preview.append(item);
     }
-    save.disabled = !entries.length;
+    syncControls();
   }
   function add(found) {
     const available = MAX_OUTLINE_ENTRIES - entries.length;
@@ -150,8 +176,17 @@ export function openOutlineEditor(state) {
   }
 
   dialog.addEventListener('close', () => { state.dialogs.delete(dialog); dialog.remove(); }, { once: true });
+  dialog.addEventListener('cancel', event => { if (saving) event.preventDefault(); });
   state.dialogs.add(dialog);
   doc.body.append(dialog);
   render();
   dialog.showModal();
+  if (canWriteOutline(state)) snapshotOutlineSource(state).then(snapshot => {
+    source = snapshot;
+    syncControls();
+  }, error => {
+    save.title = String(error.message || error);
+    if (dialog.open) status.textContent = save.title;
+  });
+  else save.title = t('Die PDF ist hier schreibgeschützt.', 'The PDF is read-only here.');
 }

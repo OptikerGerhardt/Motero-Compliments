@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Save new PDF outline entries in the existing Zotero attachment and refresh the open reader while preserving its Zotero annotations.
+
 ## 0.3.0
 
 - Replace crop/fit dropdowns and include/exclude switches with native Appearance segmented buttons, matching fonts and 20×20 line icons.

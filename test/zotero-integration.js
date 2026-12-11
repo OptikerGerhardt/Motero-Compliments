@@ -386,6 +386,93 @@ async function run() {
     ok(overwriteRejected, 'Outline export cannot overwrite an existing file');
     const after = await IOUtils.read(file);
     ok(before.length === after.length && before.every((v, i) => v === after[i]), 'PDF bytes are unchanged');
+
+    // Exercise the new save control with an existing embedded outline and a
+    // database-only annotation in a synthetic attachment.
+    const outlined = await Zotero.Attachments.importFromFile({ file: output });
+    const outlinedPath = await outlined.getFilePathAsync();
+    const previousModificationTime = Date.now() - 10000;
+    await IOUtils.setModificationTime(outlinedPath, previousModificationTime);
+    outlined.attachmentSyncedModificationTime = (await IOUtils.stat(outlinedPath)).lastModified;
+    outlined.attachmentSyncedHash = await Zotero.Utilities.Internal.md5Async(outlinedPath);
+    outlined.attachmentSyncState = 'in_sync';
+    await outlined.saveTx({ skipAll: true });
+    const liveReader = await Zotero.Reader.open(outlined.id, { pageIndex: 2 });
+    await liveReader._initPromise;
+    const liveInternal = liveReader._internalReader, liveDoc = liveReader._iframeWindow.document;
+    const liveView = await wait(() => liveInternal._primaryView?._iframeWindow?.PDFViewerApplication?.pdfDocument
+      && liveInternal._primaryView, 'open the existing outlined attachment');
+    liveView._onAddAnnotation(Components.utils.cloneInto({ type: 'note', color: '#ffd400',
+      comment: 'Synthetic note saved in Zotero', tags: [{ name: 'Keep this tag' }], pageLabel: '3',
+      sortIndex: '00002|000000|00100', position: { pageIndex: 2, rects: [[120, 500, 142, 522]] }
+    }, liveView._iframeWindow), false);
+    const nativeNote = await wait(() => outlined.getAnnotations().find(item =>
+      item.annotationComment === 'Synthetic note saved in Zotero' && item.getTags().some(tag => tag.tag === 'Keep this tag')),
+      'database-only annotation with tag');
+    const noteState = item => JSON.stringify([item.id, item.key, item.parentID, item.annotationComment,
+      item.annotationColor, item.annotationPosition, item.getTags()]);
+    const savedNote = noteState(nativeNote);
+    liveInternal.toggleSidebar(true);
+    const liveOutlineTab = await wait(() => liveDoc.getElementById('viewOutline'), 'outlined attachment sidebar');
+    liveOutlineTab.click();
+    await wait(() => liveInternal._state.outline?.some(entry => entry.title === 'Synthetic chapter'), 'existing cached outline');
+
+    const openLiveOutlineEditor = async (title) => {
+      const tool = await wait(() => liveDoc.querySelector('.motero-outline-tool'), 'existing attachment outline tool');
+      tool.click();
+      const editor = await wait(() => liveDoc.querySelector('[data-motero-outline-editor][open]'), 'existing attachment editor');
+      editor.querySelector('[name=outline-title]').value = title;
+      editor.querySelector('input[type=number]').value = '6';
+      clickText(editor, 'Add entry');
+      const save = await wait(() => Array.from(editor.querySelectorAll('button')).find(button =>
+        button.textContent === 'Save to this PDF'), 'existing PDF save control');
+      return { editor, save };
+    };
+    const liveSave = await openLiveOutlineEditor('Synthetic in-place chapter');
+    await wait(() => !liveSave.save.disabled, 'the source PDF is ready to save');
+    liveSave.save.click();
+    const newChapter = await wait(() => liveInternal._state.outline?.find(entry => entry.title === 'Synthetic in-place chapter'),
+      'new chapter in the already-open native outline');
+    await wait(() => !liveSave.editor.open, 'finish saving the existing attachment');
+    ok(newChapter.location?.position?.pageIndex === 5 && liveOutlineTab.getAttribute('aria-selected') === 'true',
+      'The open native outline refreshes in place with the right destination');
+    ok(liveInternal._state.outline.some(entry => entry.title === 'Synthetic chapter'
+      && entry.items[0]?.title === 'Synthetic subsection'), 'In-place saving preserves the previous outline hierarchy');
+    const livePDF = Components.utils.waiveXrays(liveInternal._primaryView._iframeWindow.PDFViewerApplication.pdfDocument);
+    const storedChapter = (await livePDF.getOutline()).find(entry => entry.title === 'Synthetic in-place chapter');
+    ok(storedChapter && await livePDF.getPageIndex(storedChapter.dest[0]) === 5,
+      'The new outline entry is embedded in the current PDF');
+    ok(liveReader._item.id === outlined.id && await outlined.getFilePathAsync() === outlinedPath && livePDF.numPages === viewer.pagesCount,
+      'In-place saving retains the attachment ID, path and PDF pages');
+    const retained = outlined.getAnnotations().find(item => item.key === nativeNote.key);
+    ok(retained && noteState(retained) === savedNote && liveInternal._state.annotations.some(item => item.id === nativeNote.key),
+      'The same Zotero note, text, color, position and tags remain in the open attachment');
+    const storage = Zotero.Sync.Storage.Local;
+    await storage.checkForUpdatedFiles(outlined.libraryID, [outlined.id]);
+    ok(outlined.attachmentSyncState === storage.SYNC_STATE_TO_UPLOAD,
+      'Zotero local file sync detects the updated PDF');
+
+    const stale = await openLiveOutlineEditor('Synthetic stale edit');
+    await wait(() => !stale.save.disabled, 'capture the source before an external edit');
+    const newerFile = TEST_ROOT + '/newer-outlined.pdf';
+    await exportScope.Motero.writeOutlineCopy(addon.getResourceURI().spec, outlinedPath, newerFile,
+      [{ title: 'Synthetic external revision', pageIndex: 0, level: 1 }]);
+    await IOUtils.write(outlinedPath, await IOUtils.read(newerFile), { tmpPath: outlinedPath + '.test-replace' });
+    const newerDigest = await IOUtils.computeHexDigest(outlinedPath, 'sha256');
+    stale.save.click();
+    await wait(() => stale.editor.querySelector('[role=status]').textContent.includes('The PDF changed'), 'stale PDF is rejected');
+    ok(stale.editor.open && newerDigest === await IOUtils.computeHexDigest(outlinedPath, 'sha256'),
+      'A stale outline edit preserves the newer PDF on disk');
+    clickText(stale.editor, 'Close');
+    await wait(() => !stale.editor.isConnected, 'remove the closed editor');
+
+    liveInternal.setReadOnly(true);
+    const readOnly = await openLiveOutlineEditor('Synthetic read-only edit');
+    const copyButton = Array.from(readOnly.editor.querySelectorAll('button')).find(button => button.textContent === 'Save PDF copy…');
+    ok(readOnly.save.disabled && copyButton && !copyButton.disabled, 'Read-only readers can export a copy');
+    clickText(readOnly.editor, 'Close');
+    await liveReader.close();
+
     ok(!doc.querySelector('[role=alert]'), 'No permission error occurs during the complete reader workflow');
     report = { ok: true, version: addon.version, zotero: Zotero.version, checks };
   }

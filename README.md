@@ -58,9 +58,12 @@ nach Typ, Tag und Farbe. Wähle die Titelquelle und Hierarchieebene und prüfe d
 Einträge per Seitensprung in der Vorschau. Überschriftenerkennung nutzt Text und
 Schriftgröße und benötigt eine Textschicht.
 
-**PDF-Kopie speichern…** schreibt das Inhaltsverzeichnis in eine neue Datei und
-erhält bestehende PDF-Gliederungseinträge. Zoteros Datenbank-Annotationen bleiben
-beim Originalanhang. Importiere die neue Kopie bei Bedarf als separaten Anhang.
+**In dieser PDF speichern** hängt die neuen Einträge an die Gliederung des
+vorhandenen Zotero-Anhangs an und lädt sie im offenen Reader. Markierungen und
+Notizen bleiben mit demselben Anhang verknüpft.
+
+Mit **PDF-Kopie speichern…** kannst du weiterhin eine separate Datei exportieren.
+Die Zotero-Annotationen bleiben am bestehenden Anhang.
 
 ## Entwicklung
 
