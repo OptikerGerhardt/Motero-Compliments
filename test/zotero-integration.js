@@ -151,6 +151,7 @@ async function run() {
     ok(Number(win.getComputedStyle(toggle(0)).opacity) === 0, 'Unbookmarked toggle is invisible without hover or focus');
     toggle(0).click(); await wait(() => bookmarks().length === 1, 'create bookmark');
     ok(bookmarks()[0].type === 'note' && bookmarks()[0].color === '#000000', 'Bookmark is a native Motero-compatible black note');
+    ok(bookmarks()[0].tags.some(tag => tag.name === 'Bookmark'), 'New Desktop bookmark uses the Android-compatible canonical tag');
     const markID = bookmarks()[0].id, storedPosition = JSON.stringify(bookmarks()[0].position);
     await wait(() => attachment.getAnnotations().some(a => a.key === markID), 'persist native bookmark');
     ok(true, 'Bookmark is persisted in the Zotero database');
@@ -265,8 +266,8 @@ async function run() {
     const originalSettings = await openAppearance(); clickText(originalSettings, 'Original view'); closeAppearance();
     await wait(() => !viewer.getPageView(0).div.style.clipPath, 'original view');
     ok(JSON.parse(Zotero.Prefs.get(pref, true)).mode === 'off' && JSON.parse(Zotero.Prefs.get(pref, true)).crops.odd.length === 4, 'Original mode shows full pages without deleting stored frames');
-    tab.click(); clickText(panel, 'Delete'); await wait(() => !bookmarks().length, 'sidebar delete');
-    ok(internal._state.annotations.some(a => a.comment === 'Ordinary black note'), 'Sidebar delete preserves ordinary notes');
+    tab.click(); clickText(panel, 'Remove bookmark'); await wait(() => !bookmarks().length, 'sidebar unmark');
+    ok(internal._state.annotations.some(a => a.comment === 'Ordinary black note'), 'Sidebar unmark preserves ordinary notes');
     const edited = Components.utils.cloneInto({type:'note',color:'#5fb236',comment:'Edited bookmark from Android',
       tags:[{name:'Bookmark'},{name:'Research'}],pageLabel:'1',sortIndex:'00000|000000|00100',
       position:{pageIndex:0,rects:[[122,502,144,524]]}},win);
@@ -276,7 +277,7 @@ async function run() {
     doc.getElementById('viewMoteroBookmarks').click();
     const editedCard = await wait(() => doc.querySelector(`[data-motero-bookmark-id="${editedID}"]`),
       'tag-only bookmark in sidebar: '+JSON.stringify(internal._state.annotations.find(a=>a.id===editedID)?.tags));
-    clickText(editedCard, 'Delete');
+    clickText(editedCard, 'Remove bookmark');
     await wait(() => {
       const saved = attachment.getAnnotations().find(a => a.key === editedID);
       return saved && saved.annotationComment === 'Edited bookmark from Android'

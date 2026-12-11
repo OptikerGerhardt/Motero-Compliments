@@ -2,6 +2,7 @@ import { element, flagIcon, showEditor } from './ui.mjs';
 import { isReaderBookmark } from './core.mjs';
 import { READER_CSS } from './styles.mjs';
 import { icon } from './icons.mjs';
+import { removeLegacyBookmarkPrefix } from './vendor/motero/reader-bookmark.mjs';
 
 export class ReaderUI {
   constructor(state) {
@@ -99,11 +100,12 @@ export class ReaderUI {
       const go = element(doc, 'button', `${t('Seite', 'Page')} ${mark.pageLabel || mark.position.pageIndex + 1}`,
         { class: 'motero-go', type: 'button', 'data-tabstop': '1' });
       go.addEventListener('click', () => state.reader.navigate({ pageIndex: mark.position.pageIndex }));
-      const remove = element(doc, 'button', t('Löschen', 'Delete'), { type: 'button', 'data-tabstop': '1' });
+      const remove = element(doc, 'button', t('Lesezeichen entfernen', 'Remove bookmark'),
+        { type: 'button', 'data-tabstop': '1' });
       remove.disabled = !state.canEdit() || !!mark.readOnly || !!mark.isExternal;
       remove.addEventListener('click', () => state.removeBookmark(mark.id).catch(error => state.error(error)));
       header.append(icon, go, remove);
-      const comment = (mark.comment || '').replace(/^(?:Bookmark|Lesezeichen)\s*·\s*/i, '');
+      const comment = removeLegacyBookmarkPrefix(mark.comment);
       card.append(header, element(doc, 'div', comment, { class: 'motero-comment' }));
       this.list.append(card);
     }

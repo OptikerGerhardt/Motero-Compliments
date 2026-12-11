@@ -125,7 +125,7 @@ test('corner and sidebar controls disable protected bookmarks without hiding the
     ReaderUI.prototype.renderBookmarks.call({ list, state, doc, filter:{value:''} });
     assert.equal(list.children.length,2);
     const cards = new Map(list.children.map(c=>[c.attrs['data-motero-bookmark-id'],c]));
-    const remove = id=>cards.get(id).children[0].children.find(n=>n.textContent==='Delete');
+    const remove = id=>cards.get(id).children[0].children.find(n=>n.textContent==='Remove bookmark');
     const navigate = id=>cards.get(id).children[0].children.find(n=>n.textContent?.startsWith('Page '));
     assert.equal(remove('editable').disabled,!editable);
     assert.equal(remove('protected').disabled,protectedMark);
