@@ -62,3 +62,18 @@ test('export counts existing visible entries when the original outline omits its
   assert.equal(output.lookup(name('First'), PDFDict).lookup(name('Count'), PDFNumber).asNumber(), -1);
   assert.equal(output.lookup(name('Count'), PDFNumber).asNumber(), 4);
 });
+
+test('updating the source PDF rejects digital signatures and a mismatched page count', async () => {
+  const document = await PDFDocument.create();
+  document.addPage();
+  const entries = [{ title: 'Chapter', level: 1, pageIndex: 0 }];
+  await assert.rejects(appendOutline(await document.save(), entries, { inPlace: true, pageCount: 2 }), /page count/);
+  const signature = document.context.obj({
+    Type: 'Sig', ByteRange: [0, 100, 190, 60], Contents: PDFHexString.of('00')
+  });
+  const field = document.context.register(document.context.obj({ FT: 'Sig', V: signature }));
+  document.catalog.set(PDFName.of('AcroForm'), document.context.obj({ Fields: [field] }));
+  const signed = await document.save();
+  await assert.rejects(appendOutline(signed, entries, { inPlace: true, pageCount: 1 }), { code: 'SIGNED_PDF' });
+  assert.ok(await appendOutline(signed, entries), 'saving a separate copy remains available');
+});

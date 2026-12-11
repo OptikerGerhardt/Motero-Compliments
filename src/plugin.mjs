@@ -199,4 +199,4 @@ export function shutdown() {
   states.clear();
 }
 
-export { writeOutlineCopy } from './outline-ui.mjs';
+export { writeOutlineCopy } from './outline-file.mjs';

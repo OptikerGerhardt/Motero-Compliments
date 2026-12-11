@@ -28,7 +28,7 @@ await build({ entryPoints: ['src/plugin.mjs'], outfile: 'dist/addon/motero.js',
 await build({ entryPoints: ['src/content-analysis.mjs'], outfile: 'dist/addon/analysis.js',
   bundle: true, format: 'iife', globalName: 'MoteroPageAnalysis', target: 'firefox115',
   legalComments: 'inline' });
-// Keep PDF writing out of reader startup. It is loaded only on explicit export.
+// Load the PDF writer on demand when saving an outline.
 await build({ entryPoints: ['src/outline-pdf.mjs'], outfile: 'dist/addon/outline-pdf.js',
   bundle: true, format: 'iife', globalName: 'MoteroOutlinePDF', target: 'firefox115',
   legalComments: 'eof', minify: true });
