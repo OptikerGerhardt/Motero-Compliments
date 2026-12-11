@@ -3,6 +3,7 @@ import { PDFView } from './pdf.mjs';
 import { waive, contentData, signal } from './bridge.mjs';
 import { element, flagIcon } from './ui.mjs';
 import { ReaderUI } from './reader-ui.mjs';
+import { bookmarkToggleOff } from './vendor/motero/reader-bookmark.mjs';
 export { signal as readerSignal } from './bridge.mjs';
 
 const states = new Map();
@@ -78,7 +79,7 @@ export class ReaderState {
   }
   updateFlag(node, index) {
     node.setAttribute('aria-pressed', String(pageBookmarks(this.annotations(), index).length > 0));
-    node.disabled = !this.canEdit() || pageBookmarks(this.annotations(), index).some(a => a.readOnly);
+    node.disabled = !this.canEdit() || pageBookmarks(this.annotations(), index).some(a => a.readOnly || a.isExternal);
   }
   updateButtons() {
     if (this.closed) return;
@@ -91,10 +92,9 @@ export class ReaderState {
       index ??= entry.viewer.currentPageNumber - 1;
       if (!Number.isInteger(index) || index < 0 || index >= entry.viewer.pagesCount) return;
       const existing = pageBookmarks(this.annotations(), index);
-      if (existing.some(a => a.readOnly)) return;
+      if (existing.some(a => a.readOnly || a.isExternal)) return;
       if (existing.length) {
-        // One per page; imported duplicate markers are removed in the same undo step.
-        this.internal._annotationManager.deleteAnnotations(contentData(this.reader._iframeWindow, existing.map(a => a.id)));
+        this.unmarkBookmarks(existing);
       }
       else {
         const page = waive(await entry.app.pdfDocument.getPage(index + 1));
@@ -112,10 +112,22 @@ export class ReaderState {
   removeBookmark(id) {
     return this.queue.run(() => {
       const annotation = this.annotations().find(a => a.id === id);
-      if (!this.canEdit() || !annotation || annotation.readOnly || !pageBookmarks([annotation], annotation.position.pageIndex).length) return;
-      this.internal.deleteAnnotations(contentData(this.reader._iframeWindow, [id]));
+      if (!this.canEdit() || !annotation || annotation.readOnly || annotation.isExternal
+          || !pageBookmarks([annotation], annotation.position?.pageIndex).length) return;
+      this.unmarkBookmarks([annotation]);
       this.changedAnnotations();
     });
+  }
+  unmarkBookmarks(annotations) {
+    const deletions = [], updates = [];
+    for (const annotation of annotations) {
+      const action = bookmarkToggleOff(annotation, Zotero.locale);
+      if (action.delete) deletions.push(annotation.id);
+      else updates.push({ id: annotation.id, ...action.changes });
+    }
+    const manager = this.internal._annotationManager, win = this.reader._iframeWindow;
+    if (updates.length) manager.updateAnnotations(contentData(win, updates));
+    if (deletions.length) manager.deleteAnnotations(contentData(win, deletions));
   }
   changedAnnotations() {
     this.updateButtons(); this.ui?.renderBookmarks();
