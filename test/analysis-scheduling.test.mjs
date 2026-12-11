@@ -27,3 +27,24 @@ test('a blocked global sample does not block framing the requested page', async 
   release();
   assert.equal(await profile, null, 'superseded sample batches are discarded');
 });
+
+test('a pending cache lookup does not block the first local frame', async () => {
+  let release;
+  const ready = new Promise(resolve => { release = resolve; });
+  const renderer = {};
+  const frame = [.2, .15, .8, .9];
+  const analysis = Object.assign(Object.create(Analysis.prototype), {
+    renderer, start: () => renderer,
+    cache: { ready, frames: new Map() },
+    geometry: { bounds: async () => frame },
+    read: async index => ({ index, lines: [] })
+  });
+  const pending = analysis.bounds(0, { includeMarginalia: false, includeReferences: false });
+  try {
+    assert.deepEqual(await Promise.race([pending, new Promise(resolve => setImmediate(resolve))]), frame);
+  }
+  finally {
+    release();
+    await pending;
+  }
+});

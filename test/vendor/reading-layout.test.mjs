@@ -597,3 +597,243 @@ test('a large title period is not misidentified as a tiny gutter dot', () => {
  const title=line('A large, complete and important chapter title',[.2,.25,.92,.31]);
  assert.ok(!getReadingExclusions([...body,title,dot],buildReadingModel([]),0).includes(dot.rect));
 });
+
+// D#17: port missing raster/text cases from Motero Reader 1fb693098e4fc2137f219163561cbaebd6c3754e (AGPL).
+test('running heads above a rule survive unreadable font encoding and smaller bibliography type',()=>{
+ const head=line('M\ue5ec\ue691\ue5ff\ue6af\ue69b A\ue66b\ue609\ue691\ue613\ue5ec\ue69b B\ue674\ue691\ue66b',[.28,.096,.51,.115]);
+ const folio=line('\uf05f\uf094',[.184,.096,.207,.115]);
+ const title=line('Literatur',[.184,.137,.31,.159]);
+ const entries=Array.from({length:22},(_,i)=>line('A sufficiently long bibliography entry that must remain visible.',[.184,.17+i*.022,.91,.181+i*.022]));
+ const lines=[head,folio,title,...entries],raster=image([...lines.map(l=>l.rect),[.184,.123,.91,.124]]);
+ const bounds=getReadingBounds(raster,lines,buildReadingModel([]),0);
+ assert.ok(bounds[1]>.13 && bounds[1]<.14,JSON.stringify(bounds));
+ assert.ok(bounds[3]>.64,'the bibliography remains complete');
+});
+
+test('sparse index entries still provide evidence for a detached running-head rule',()=>{
+ const head=line('An index running title',[.28,.096,.51,.115]);
+ const lines=[head,line('248',[.184,.096,.22,.115]),...Array.from({length:8},(_,i)=>line('Index entry',[.184,.15+i*.03,.7,.163+i*.03]))];
+ const bounds=getReadingBounds(image([...lines.map(l=>l.rect),[.184,.123,.91,.124]]),lines,buildReadingModel([]),0);
+ assert.ok(bounds[1]>.14 && bounds[1]<.16,JSON.stringify(bounds));
+});
+
+test('a ruled running head above an image retains the image and removes its encoded folio',()=>{
+ const head=line('C\ue657\ue5ec\ue6af\ue69b Z\ue63a\ue6a5\ue6a5\ue613\ue657',[.28,.096,.51,.115]);
+ const folio=line('\uf06a\uf075\uf06a',[.184,.096,.215,.115]);
+ const artwork=[.184,.145,.74,.70],rule=[.184,.123,.91,.124];
+ const raster=image([head.rect,folio.rect,rule,artwork]);
+ const bounds=getReadingBounds(raster,[head,folio],buildReadingModel([]),0);
+ assert.ok(bounds[1]>.14 && bounds[1]<.15,JSON.stringify(bounds));
+ assert.ok(bounds[3]>=.70 && bounds[2]>=.74,'all image content is retained');
+ // A lone heading over an illustration is insufficient running-header evidence.
+ const titleBounds=getReadingBounds(raster,[head],buildReadingModel([]),0);
+ assert.ok(titleBounds[1]<.10,'an unpaired image heading stays visible');
+});
+
+test('a two-part readable illustration heading is not a running head merely because it has an outer label',()=>{
+ const title=line('Portrait of a botanist',[.28,.096,.51,.115]);
+ const label=line('Plate A',[.184,.096,.215,.115]);
+ const artwork=[.184,.145,.74,.70],rule=[.184,.123,.91,.124];
+ const lines=[title,label],raster=image([...lines.map(l=>l.rect),rule,artwork]);
+ for(const includeMarginalia of [false,true]){
+  const bounds=getReadingBounds(raster,lines,buildReadingModel([]),0,{includeMarginalia});
+  assert.ok(bounds[1]<.10,'genuine plate title and label must remain visible: '+JSON.stringify(bounds));
+  assert.ok(bounds[3]>=.70 && bounds[2]>=.74,'artwork remains visible');
+ }
+});
+test('a numeric outer folio still supports a ruled running head above an image',()=>{
+ const head=line('A recurring running title',[.28,.096,.51,.115]);
+ const folio=line('248',[.184,.096,.215,.115]);
+ const artwork=[.184,.145,.74,.70],rule=[.184,.123,.91,.124];
+ const lines=[head,folio],raster=image([...lines.map(l=>l.rect),rule,artwork]);
+ const bounds=getReadingBounds(raster,lines,buildReadingModel([]),0);
+ assert.ok(bounds[1]>.14 && bounds[1]<.15,JSON.stringify(bounds));
+ assert.ok(bounds[3]>=.70 && bounds[2]>=.74);
+});
+
+// Ported from published Motero Beta 341 Reader a09b1635 (AGPLv3), A#70 / D#17.
+test('fragmented Academy references follow mirrored body gutters and leave inline citations intact', () => {
+    const viewport = { width: 1000, height: 1000, scale: 1, transform: [1,0,0,1,0,0] };
+    for (const offset of [190,730]) {
+        const items = [['AA',0,12],['V',16,8],[':',26,3],['235',32,13], [',',46,3], ['12',52,8]]
+            .map(([str,x,width])=>({str,width,transform:[10,0,0,10,offset+x,400]}));
+        const [reference] = getReadingTextLines({items}, viewport);
+        assert.equal(reference.text,'AA V : 235 , 12');
+        const prose = [.2,.3,.4,.5,.6].map(y => line(
+            'This is an ordinary line of the main text in a large column.',
+            offset===190 ? [.27,y,.88,y+.02] : [.12,y,.71,y+.02]));
+        const note = line('A complete footnote mentioning AA V 235, 12.',[.18,.88,.81,.9]);
+        const lines = [...prose, note, reference];
+        assert.deepEqual(getReadingMarginalia(lines,buildReadingModel([]),0),[reference.rect]);
+        assert.ok(!getReadingExclusions(lines,buildReadingModel([]),0,{includeMarginalia:true}).includes(reference.rect));
+        assert.ok(!getReadingExclusions(lines).includes(note.rect));
+    }
+});
+
+test('complete Academy markers in mirrored gutters are excluded without losing nearby citations', () => {
+    for (const side of ['left','right']) {
+        const prose = [.2,.3,.4,.5,.6].map(y => line(
+            'This is an ordinary line of the main text in a large column.',
+            side==='left' ? [.27,y,.88,y+.02] : [.12,y,.71,y+.02]));
+        const marker = line('AA V: 235, 12', side==='left' ? [.19,.4,.25,.415] : [.73,.4,.79,.415]);
+        const inline = line('AA V: 235, 12', side==='left' ? [.30,.7,.37,.72] : [.62,.7,.69,.72]);
+        const note = line('Footnote: compare AA V: 235, 12 for the argument.',[.18,.88,.81,.90]);
+        const lines = [...prose, marker, inline, note], model = buildReadingModel([]);
+        assert.deepEqual(getReadingMarginalia(lines, model, 0), [marker.rect], side);
+        const excluded = getReadingExclusions(lines, model, 0);
+        assert.ok(excluded.includes(marker.rect), side);
+        assert.ok(!excluded.includes(inline.rect) && !excluded.includes(note.rect), side);
+        for (const item of prose) assert.ok(!excluded.includes(item.rect), side);
+        const included = getReadingExclusions(lines, model, 0, {includeMarginalia:true});
+        assert.ok(!included.includes(marker.rect) && !included.includes(note.rect), side);
+    }
+});
+
+
+test('an Academy citation touching adjacent prose is not a detached gutter marker', () => {
+    const model = buildReadingModel([]);
+    for (const side of ['left','right']) {
+        const prose = [.2,.3,.5,.6,.7].map(y => line(
+            'This is an ordinary line of the main text in a large column.',
+            side==='left' ? [.27,y,.88,y+.02] : [.12,y,.71,y+.02]));
+        const marker = line('AA V: 235, 12', side==='left' ? [.19,.4,.25,.415] : [.73,.4,.79,.415]);
+        const adjacent = line('This citation belongs to the same sentence.',
+            side==='left' ? [.251,.4,.88,.42] : [.12,.4,.729,.42]);
+        const lines = [...prose, marker, adjacent];
+        assert.ok(!getReadingExclusions(lines,model,0).includes(marker.rect),side);
+        assert.ok(!getReadingExclusions(lines,model,0).includes(adjacent.rect),side);
+    }
+});
+
+test('short adjacent text fragments protect Academy citations on both sides', () => {
+    const model = buildReadingModel([]);
+    for (const side of ['left','right']) {
+        const prose = [.2,.3,.5,.6,.7].map(y => line(
+            'This is an ordinary line of the main text in a large column.',
+            side==='left' ? [.27,y,.88,y+.02] : [.12,y,.71,y+.02]));
+        const marker = line('AA V: 235, 12', side==='left' ? [.19,.4,.25,.415] : [.73,.4,.79,.415]);
+        // OCR / mixed fonts can split a genuine inline citation from a
+        // single short adjacent word, even outside the dominant text column.
+        const adjacent = line('Kant', side==='left' ? [.251,.4,.28,.415] : [.70,.4,.729,.415]);
+        const lines = [...prose, marker, adjacent];
+        assert.ok(!getReadingExclusions(lines,model,0).includes(marker.rect),side);
+        assert.ok(!getReadingMarginalia(lines,model,0).includes(marker.rect),side);
+        // Without adjacent prose the same marker is a detached reference.
+        assert.ok(getReadingMarginalia([...prose,marker],model,0).includes(marker.rect),side);
+    }
+});
+
+test('sparse pages also preserve Academy citations touching short prose', () => {
+    const model = buildReadingModel([]);
+    for (const side of ['left', 'right']) {
+        // Two long lines force the sparse-page fallback rather than the
+        // dominant-column classifier. The adjacent short word still matters.
+        const prose = [.4, .6].map(y => line(
+            'A complete line of ordinary prose on a sparse page.',
+            side === 'left' ? [.31,y,.88,y+.02] : [.12,y,.68,y+.02]));
+        const marker = line('AA V: 235, 12',
+            side === 'left' ? [.19,.4,.25,.415] : [.73,.4,.79,.415]);
+        const adjacent = line('Kant',
+            side === 'left' ? [.251,.4,.28,.415] : [.70,.4,.729,.415]);
+        const lines = [...prose, marker, adjacent];
+        assert.ok(!getReadingExclusions(lines, model, 0).includes(marker.rect), side);
+        assert.ok(!getReadingMarginalia(lines, model, 0).includes(marker.rect), side);
+        assert.ok(!getReadingExclusions(lines, model, 0).includes(adjacent.rect), side);
+        // Identical geometry, without adjacent prose: a genuine detached
+        // edition marker is still excluded only when marginalia is disabled.
+        const detached = [...prose, marker];
+        assert.ok(getReadingMarginalia(detached, model, 0).includes(marker.rect), side);
+        assert.ok(!getReadingExclusions(detached, model, 0, {includeMarginalia:true})
+            .includes(marker.rect), side);
+    }
+});
+
+test('merged OCR Academy references split only when detached from the body on the same baseline', () => {
+    const viewport = {width:1000,height:1000,scale:1,transform:[1,0,0,-1,0,1000]};
+    const reference = 'AA V: 235, 12', prose = 'Ordinary prose';
+    const glyphs = (str,x,baseline) => [...str.replace(/\s/g,'')].map((u,i) =>
+        ({u,rect:[x+i*5,baseline,x+i*5+4,baseline+10],fontSize:10,baseline}));
+    for (const side of ['left','right']) {
+        const left = side === 'left', x = left ? 190 : 730;
+        for (const mode of ['detached','inline','superscript']) {
+            const ref = glyphs(reference,x,mode==='superscript'?605:600);
+            const width = glyphs(prose,0,600).at(-1).rect[2];
+            const gap = mode==='inline'?1:40;
+            const bodyX = left ? ref.at(-1).rect[2]+gap : x-gap-width;
+            const body = glyphs(prose,bodyX,600);
+            const chars = left ? [...ref,...body] : [...body,...ref];
+            const item = {str:left?reference+' '+prose:prose+' '+reference,
+                chars,width:chars.at(-1).rect[2]-chars[0].rect[0],
+                transform:[10,0,0,10,chars[0].rect[0],600]};
+            const lines = getReadingTextLines({items:[item]},viewport);
+            if(mode==='detached') {
+                assert.equal(lines.length,2,side);
+                const marker=lines.find(l=>l.text===reference), text=lines.find(l=>l.text===prose);
+                assert.ok(marker?.sideCandidate,side+': keep complete volume, page and line marker');
+                assert.ok(text&&!text.sideCandidate,side);
+                assert.ok(left?marker.rect[2]<text.rect[0]:text.rect[2]<marker.rect[0],side);
+            } else {
+                assert.equal(lines.length,1,side+' '+mode);
+                assert.equal(lines[0].text,item.str,side+' '+mode);
+            }
+        }
+    }
+});
+
+// Port from published Beta 341 Reader a09b1635 (AGPLv3).
+test('OCR Roman folios in the gutter split from text; inline Roman text stays joined', () => {
+    const viewport={width:600,height:800,scale:1,transform:[1,0,0,-1,0,800]};
+    const body=[...'alpha'].map((u,i)=>({u,rect:[310+i*7,300,316+i*7,310],fontSize:10,baseline:300}));
+    const input=(left)=>({items:[{str:'alpha XII',width:left+12-310,transform:[10,0,0,10,310,300],
+        chars:[...body,...[...'XII'].map((u,i)=>({u,rect:[left+i*4,300,left+i*4+3,310],fontSize:10,baseline:300}))]}]});
+    assert.deepEqual(getReadingTextLines(input(477),viewport).map(l=>l.text),['alpha','XII']);
+    assert.deepEqual(getReadingTextLines(input(347),viewport).map(l=>l.text),['alpha XII']);
+});
+
+test('merged outer Roman OCR folios preserve left/right inline text and superscripts',()=>{
+    const viewport={width:1000,height:1000,scale:1,transform:[1,0,0,-1,0,1000]};
+    const glyphs=(text,x,y)=>[...text.replace(/\s/g,'')].map((u,i)=>({u,rect:[x+i*6,y,x+i*6+5,y+10],fontSize:10,baseline:y}));
+    for(const side of ['left','right']){
+        for(const [marker,gap,dy,split] of [['XII',40,0,true],['XII',3,0,false],['XII',40,5,false],['CIVIL',40,0,false],['mix',40,0,false]]){
+            const left=side==='left', x=left?190:790;
+            const ref=glyphs(marker,x,600+dy);
+            const word='ordinary prose';
+            const width=glyphs(word,0,600).at(-1).rect[2];
+            const bodyX=left?ref.at(-1).rect[2]+gap:x-gap-width;
+            const chars=left?[...ref,...glyphs(word,bodyX,600)]:[...glyphs(word,bodyX,600),...ref];
+            const str=left?marker+' '+word:word+' '+marker;
+            const item={str,chars,width:chars.at(-1).rect[2]-chars[0].rect[0],transform:[10,0,0,10,chars[0].rect[0],600]};
+            const lines=getReadingTextLines({items:[item]},viewport);
+            assert.equal(lines.length,split?2:1,side+' '+marker+' '+gap+' '+dy);
+            if(split){
+                assert.ok(lines.find(l=>l.text===marker)?.sideCandidate);
+                assert.ok(!lines.find(l=>l.text===word)?.sideCandidate);
+            } else assert.equal(lines[0].text,str);
+        }
+    }
+});
+
+// Published Android Beta 341 Reader a09b1635 already handles trailing
+// marginal symbols even when the OCR item has no intervening whitespace.
+test('OCR symbols without a space split only when visibly detached from the body', () => {
+   const viewport={width:600,height:800,scale:1,transform:[1,0,0,-1,0,800]};
+   const body=[...'alpha'].map((u,i)=>({u,rect:[450+i*7,300,456+i*7,310],fontSize:10,baseline:300}));
+   for(const symbol of ['*','†','‡','∙']) {
+       for(const [x,dy,split] of [[570,0,true],[485,0,false],[570,5,false],[500,0,false]]) {
+           const chars=[...body,{u:symbol,rect:[x,300+dy,x+6,310+dy],fontSize:10,baseline:300+dy}];
+           const item={str:'alpha'+symbol,width:x+6-450,transform:[10,0,0,10,450,300],chars};
+           const lines=getReadingTextLines({items:[item]},viewport);
+           assert.equal(lines.length,split?2:1,JSON.stringify({symbol,x,dy}));
+           if(split) {
+               assert.equal(lines[0].text,'alpha');
+               assert.equal(lines[0].sideCandidate,false);
+               assert.equal(lines[1].text,symbol);
+               assert.equal(lines[1].sideCandidate,true);
+           } else assert.equal(lines[0].text,item.str);
+       }
+   }
+   // A period in ordinary prose is not a no-space margin-symbol suffix.
+   const chars=[...body,{u:'.',rect:[570,300,576,310],fontSize:10,baseline:300}];
+   assert.equal(getReadingTextLines({items:[{str:'alpha.',width:126,transform:[10,0,0,10,450,300],chars}]},viewport).length,1);
+});
+

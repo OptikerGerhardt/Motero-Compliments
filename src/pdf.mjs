@@ -109,8 +109,7 @@ export class Analysis {
     const profile = this.profile?.key === key ? this.profile : null;
     const cacheKey = `${index}:${key}`;
     this.cache ??= new CropCache(this.attachment, this.pdf);
-    await this.cache.ready;
-    if (renderer !== this.renderer) throw Error('Analysis stopped');
+    // File metadata and saved frames can arrive after the visible crop.
     const cached = this.cache.frames.get(cacheKey);
     if (cached) return cached;
     const page = await this.read(index, background);
@@ -460,7 +459,8 @@ export class PDFView {
     const bookmarks = new Map();
     for (const mark of this.state.annotations()) {
       if (!isReaderBookmark(mark)) continue;
-      const index = mark.position.pageIndex;
+      const index = mark.position?.pageIndex;
+      if (!Number.isInteger(index)) continue;
       if (bookmarks.has(index)) bookmarks.get(index).push(mark);
       else bookmarks.set(index, [mark]);
     }
@@ -493,7 +493,7 @@ export class PDFView {
       const height = Math.max(1, Math.min(62, viewport.height - top - bottom - 8));
       const marks = bookmarks.get(index) || [];
       const color = marks[0]?.color || '#000000';
-      const disabled = !this.state.canEdit() || marks.some(a => a.readOnly);
+      const disabled = !this.state.canEdit() || marks.some(a => a.readOnly || a.isExternal);
       const key = [top, right, width, height, !!marks.length, color, disabled].join(' ');
       if (corner.dataset.state === key) continue;
       corner.dataset.state = key;

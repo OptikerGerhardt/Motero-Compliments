@@ -108,3 +108,21 @@ test('bookmark note hooks stay bounded and follow changed visibility', () => {
   view.hideNativeBookmarkNotes(new Map());
   assert.equal(view.noteHooks.size, 0);
 });
+
+test('refresh keeps an external bookmark corner disabled in an editable library', () => {
+  const { view, pages } = harness(2);
+  const mark = { type: 'note', comment: 'Bookmark · External', position: { pageIndex: 0 }, isExternal: true };
+  view.state.annotations = () => [mark];
+  view.state.canEdit = () => true;
+  pages[0].pdfPage = {};
+  pages[0].div.isConnected = true;
+  const button = { disabled: true, setAttribute() {} };
+  view.corners.set(pages[0].div, {
+    isConnected: true, dataset: { pageIndex: '0' }, style: {}, children: [{ style: {} }, button]
+  });
+  view.updateBookmarks([0]);
+  assert.equal(button.disabled, true);
+  mark.isExternal = false;
+  view.updateBookmarks([0]);
+  assert.equal(button.disabled, false);
+});
