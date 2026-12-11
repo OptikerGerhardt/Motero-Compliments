@@ -281,7 +281,7 @@ async function run() {
     const pref = `extensions.moteroCompliments.crop.${attachment.libraryID}.${attachment.key}`;
     const saved = JSON.parse(Zotero.Prefs.get(pref, true));
     ok(saved.mode === 'manual' && Math.abs(saved.crops.odd[0] - .13) < .00001 && !saved.crops.even, 'Manual odd-page crop persists exactly per attachment');
-    await wait(() => parseFloat(corner(0).style.right) > 10, 'manual corner positioning');
+    await wait(() => parseFloat(corner(0)?.style.right) > 10, 'manual corner positioning');
     const savedManual = Zotero.Prefs.get(pref, true);
     doc.getElementById('zoomAuto').click();
     await wait(() => viewer.currentScaleValue === 'page-width', 'Reset Zoom with manual crop');

@@ -15,6 +15,7 @@ test('styling merges tags without changing a target’s identity, content or geo
     id: 'target', color: '#ff0000', tags: [{ name: 'Old', color: '#0f0f0f' }, { name: 'research' }, { name: 'Research' }, { name: 'New' }]
   });
   assert.equal(stylePatch({ ...target, readOnly: true }, style), null);
+  assert.equal(stylePatch({ ...target, isExternal: true }, style), null);
   assert.deepEqual(stylePatch(target, { ...style, tags: ['research'] }), { id: 'target', color: '#ff0000' });
 
 });
@@ -23,4 +24,19 @@ test('applying another annotation style keeps Motero’s black bookmark flag com
   const bookmark = { id: 'bookmark', type: 'note', comment: 'Bookmark · Chapter 1', color: '#000000' };
   assert.deepEqual(stylePatch(bookmark, { color: '#ff0000', tags: ['Section'] }),
     { id: 'bookmark', tags: [{ name: 'Section' }] });
+});
+
+test('pasting style cannot create a bookmark or recolor an imported bookmark', () => {
+  const normal = { id: 'normal', type: 'note', color: '#000000', tags: [{ name: 'Existing' }] };
+  const style = { color: '#ffd400', tags: [' bookmark ', 'BOOKMARK', 'Bookmarking'] };
+  assert.deepEqual(stylePatch(normal, style), {
+    id: 'normal', color: '#ffd400', tags: [{ name: 'Existing' }, { name: 'Bookmarking' }]
+  });
+  const bookmark = { ...normal, tags: [{ name: 'Bookmark' }] };
+  assert.deepEqual(stylePatch(bookmark, style), {
+    id: 'normal', tags: [{ name: 'Bookmark' }, { name: 'Bookmarking' }]
+  });
+  const highlight = { ...normal, type: 'highlight' };
+  assert.deepEqual(stylePatch(highlight, { ...style, tags: ['Bookmark'] }).tags,
+    [{ name: 'Existing' }, { name: 'Bookmark' }]);
 });

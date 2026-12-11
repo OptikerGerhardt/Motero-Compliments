@@ -3,6 +3,8 @@ import { contentData } from './bridge.mjs';
 
 const hexColor = /^#[\da-f]{6}$/i;
 const annotationTags = annotation => Array.from(annotation?.tags || []).filter(tag => typeof tag.name === 'string' && tag.name.trim());
+const isBookmarkTag = name => name.trim().toLowerCase() === 'bookmark';
+const canStyle = annotation => !annotation.readOnly && !annotation.isExternal;
 let copied;
 
 export function readAnnotationStyle(annotation) {
@@ -11,15 +13,17 @@ export function readAnnotationStyle(annotation) {
 }
 
 export function stylePatch(annotation, style) {
-  if (!annotation?.id || annotation.readOnly || !style || !hexColor.test(style.color)) return null;
+  if (!annotation?.id || !canStyle(annotation) || !style || !hexColor.test(style.color)) return null;
   const tags = annotationTags(annotation).map(tag => ({ ...tag }));
   const names = new Set(tags.map(tag => tag.name.trim().normalize()));
   const patch = { id: annotation.id };
-  if (!isReaderBookmark(annotation)) patch.color = style.color;
+  const isNote = annotation.type === 'note';
+  if (!isReaderBookmark(annotation) && !(isNote && tags.some(tag => isBookmarkTag(tag.name)))) patch.color = style.color;
   for (const value of style.tags) {
     if (typeof value !== 'string') continue;
     const name = value.trim().normalize();
-    if (!name || names.has(name)) continue;
+    // The marker is semantic on notes, even before the local reader supports it.
+    if (!name || names.has(name) || (isNote && isBookmarkTag(name))) continue;
     tags.push({ name });
     names.add(name);
     patch.tags = tags;
@@ -66,7 +70,7 @@ export function annotationStyleMenu(state, params, append) {
       if (source) copied = readAnnotationStyle(source);
     }
   });
-  if (copied && state.canEdit() && annotations.some(annotation => !annotation.readOnly)) append({
+  if (copied && state.canEdit() && annotations.some(canStyle)) append({
     label: state.t('Farbe und Tags übernehmen', 'Paste annotation color and tags'),
     onCommand: () => {
       if (!state.canEdit()) return;

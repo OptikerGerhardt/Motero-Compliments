@@ -1,4 +1,3 @@
-import { attachAnnotationCopy } from './annotation-style.mjs';
 import { getReadingSamples, getReadingTextLines, buildReadingModel,
   localReadingPages, buildReadingProfiles, resolveReadingBounds, rotateReadingBounds, getReadingMarginalia
 } from './vendor/motero/reading-layout.mjs';
@@ -8,6 +7,7 @@ import { cropForPage, paddedBounds, pageBookmarks, isReaderBookmark } from './co
 import { waive, contentData, signal, drawingHook } from './bridge.mjs';
 import { PDF_CSS } from './styles.mjs';
 import { flagIcon } from './ui.mjs';
+import { attachAnnotationCopy } from './annotation-style.mjs';
 const FULL = [0, 0, 1, 1];
 
 // The PDF.js visibility method is private and may be absent or change shape.
@@ -105,7 +105,6 @@ export class PDFView {
     this.state = state;
     this.win = waive(view._iframeWindow);
     this.app = waive(this.win.PDFViewerApplication);
-    this.detachAnnotationCopy = attachAnnotationCopy(state, this.win.document);
     this.viewer = waive(this.app.pdfViewer);
     this.analysis = new Analysis(this.win, state.rootURI);
     this.layout = waive(this.win.MoteroPageAnalysis.installLayout());
@@ -137,6 +136,7 @@ export class PDFView {
     this.unload = () => this.destroy();
     this.win.addEventListener('unload', this.unload);
     this.previousScale = this.viewer.currentScaleValue;
+    this.detachAnnotationCopy = attachAnnotationCopy(state, this.win.document);
     this.schedule(true);
   }
   on(name, fn) {
@@ -377,7 +377,6 @@ export class PDFView {
     this.win.clearTimeout(this.timer);
     this.win.clearTimeout(this.warmTimer);
     this.analysis.destroy(); this.resize.disconnect();
-    this.detachAnnotationCopy?.();
     this.layout.destroy();
     this.viewer.container.removeEventListener('scroll', this.scroll);
     this.win.removeEventListener('unload', this.unload);
@@ -390,6 +389,7 @@ export class PDFView {
     }
     for (const corner of this.corners.values()) corner.remove();
     this.corners.clear();
+    this.detachAnnotationCopy?.();
     for (const [page, { original, hook, own }] of this.noteHooks) {
       if (waive(page._pushNote) !== waive(hook)) continue; // Another extension now owns it.
       if (own) page._pushNote = original; else delete page._pushNote;
