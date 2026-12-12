@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Import outline entries from JSON into the preview, including page-based Coherent PDF bookmark exports.
 - Save new PDF outline entries in the existing Zotero attachment and refresh the open reader while preserving its Zotero annotations.
 
 ## 0.3.0

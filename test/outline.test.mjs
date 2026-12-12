@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { PDFDocument, PDFDict, PDFName, PDFArray, PDFHexString, PDFNumber } from 'pdf-lib';
-import { outlineEntries, outlineTree } from '../src/outline.mjs';
+import { outlineEntries, outlineTree, parseOutlineJSON } from '../src/outline.mjs';
 import { appendOutline } from '../src/outline-pdf.mjs';
 
 test('annotation outline requires all conditions and keeps native PDF coordinates', () => {
@@ -13,6 +13,44 @@ test('annotation outline requires all conditions and keeps native PDF coordinate
   assert.deepEqual(outlineEntries(source, rule, 3), [{ title: 'Part Chapter one', level: 2, pageIndex: 1, x: 10, y: 51 }]);
   assert.equal(match.text, '  Chapter one  ');
   assert.throws(() => outlineTree([{ title: 'Invalid', level: 1, pageIndex: 3 }], 3), /Invalid/);
+});
+
+test('outline JSON accepts UTF-8 titles, physical pages and a one-based hierarchy', () => {
+  const { entries } = parseOutlineJSON('\uFEFF' + JSON.stringify([
+    { title: ' Einführung ', page: 1 },
+    { title: 'Abbildungen', page: 3, level: 2 },
+    { title: 'Anhang', page: 9, level: 1 }
+  ]), 9);
+  assert.deepEqual(entries, [
+    { title: 'Einführung', pageIndex: 0, level: 1 },
+    { title: 'Abbildungen', pageIndex: 2, level: 2 },
+    { title: 'Anhang', pageIndex: 8, level: 1 }
+  ]);
+  assert.equal(outlineTree(entries, 9)[0].children[0].pageIndex, 2);
+});
+
+test('Coherent PDF JSON imports its zero-based hierarchy as local page destinations', () => {
+  const input = JSON.stringify([
+    { text: 'Grundlagen', page: 2, level: 0, open: false, target: [{ I: 2 }, { N: '/Fit' }] },
+    { text: 'Details', page: 3, level: 1, italic: true }
+  ]);
+  assert.deepEqual(parseOutlineJSON(input, 3), { entries: [
+    { title: 'Grundlagen', pageIndex: 1, level: 1 },
+    { title: 'Details', pageIndex: 2, level: 2 }
+  ] });
+});
+
+test('outline JSON identifies invalid entries and rejects a file that cannot fit in the preview', () => {
+  const first = { title: 'First', page: 1 };
+  assert.deepEqual(parseOutlineJSON('{', 6), { error: 'format' });
+  assert.deepEqual(parseOutlineJSON(JSON.stringify({ entries: [first] }), 6), { error: 'format' });
+  assert.deepEqual(parseOutlineJSON(JSON.stringify([first, first]), 6, 1), { error: 'limit' });
+  for (const invalid of [null, { title: '  ', page: 1 }, { ...first, page: '2' },
+    { ...first, page: 0 }, { ...first, page: 7 }, { ...first, level: 3 }, { ...first, level: null }]) {
+    assert.deepEqual(parseOutlineJSON(JSON.stringify([first, invalid]), 6), { error: 'entry', row: 2 });
+  }
+  assert.deepEqual(parseOutlineJSON(JSON.stringify([{ text: 'External link', page: 0, level: 0 }]), 6),
+    { error: 'entry', row: 1 });
 });
 
 test('PDF export appends a Unicode hierarchy while retaining existing outline entries and page annotations', async () => {

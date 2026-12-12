@@ -430,6 +430,36 @@ async function run() {
     };
     const liveSave = await openLiveOutlineEditor('Synthetic in-place chapter');
     await wait(() => !liveSave.save.disabled, 'the source PDF is ready to save');
+    const importButton = Array.from(liveSave.editor.querySelectorAll('button')).find(button =>
+      button.textContent === 'Import outline from JSON…');
+    ok(importButton && !importButton.disabled, 'The native outline editor offers JSON import');
+    const jsonFile = liveSave.editor.querySelector('input[type=file]');
+    const readerWindow = liveDoc.defaultView;
+    const chooseOutlineJSON = entries => {
+      const transfer = new readerWindow.DataTransfer();
+      const parts = Components.utils.cloneInto([JSON.stringify(entries)], readerWindow);
+      transfer.items.add(new readerWindow.File(parts, 'outline.json'));
+      jsonFile.files = transfer.files;
+      jsonFile.dispatchEvent(new readerWindow.Event('change'));
+    };
+    const originalDigest = await IOUtils.computeHexDigest(outlinedPath, 'sha256');
+    const livePreview = liveSave.editor.querySelector('.motero-outline-preview');
+    const invalidPage = liveView._iframeWindow.PDFViewerApplication.pdfViewer.pagesCount + 1;
+    chooseOutlineJSON([
+      { title: 'Applies only if the whole list is valid', page: 4 },
+      { title: 'Bad page', page: invalidPage }
+    ]);
+    await wait(() => liveSave.editor.querySelector('[role=status]').textContent.includes('entry 2'), 'invalid imported entry is identified');
+    ok(livePreview.children.length === 1, 'A rejected JSON import keeps the previous preview intact');
+    chooseOutlineJSON([
+      { title: 'Imported overview', page: 4, level: 1 },
+      { title: 'Imported detail', page: 5, level: 2 }
+    ]);
+    await wait(() => livePreview.children.length === 3 && !liveSave.save.disabled, 'imported outline is ready in the preview');
+    ok(livePreview.lastElementChild.style.marginInlineStart === '12px'
+      && livePreview.lastElementChild.querySelector('input').value === 'Imported detail'
+      && originalDigest === await IOUtils.computeHexDigest(outlinedPath, 'sha256'),
+      'Import appends the hierarchy to the preview and leaves the PDF intact until saving');
     liveSave.save.click();
     const newChapter = await wait(() => liveInternal._state.outline?.find(entry => entry.title === 'Synthetic in-place chapter'),
       'new chapter in the already-open native outline');
@@ -439,14 +469,20 @@ async function run() {
     ok(liveInternal._state.outline.some(entry => entry.title === 'Synthetic chapter'
       && entry.items[0]?.title === 'Synthetic subsection'), 'In-place saving preserves the previous outline hierarchy');
     const livePDF = Components.utils.waiveXrays(liveInternal._primaryView._iframeWindow.PDFViewerApplication.pdfDocument);
-    const storedChapter = (await livePDF.getOutline()).find(entry => entry.title === 'Synthetic in-place chapter');
+    const storedOutline = await livePDF.getOutline();
+    const storedChapter = storedOutline.find(entry => entry.title === 'Synthetic in-place chapter');
     ok(storedChapter && await livePDF.getPageIndex(storedChapter.dest[0]) === 5,
       'The new outline entry is embedded in the current PDF');
+    const imported = storedOutline.find(entry => entry.title === 'Imported overview');
+    ok(imported && await livePDF.getPageIndex(imported.dest[0]) === 3
+      && imported.items[0]?.title === 'Imported detail' && await livePDF.getPageIndex(imported.items[0].dest[0]) === 4,
+      'The imported JSON hierarchy is embedded in the same PDF with the selected destinations');
     ok(liveReader._item.id === outlined.id && await outlined.getFilePathAsync() === outlinedPath && livePDF.numPages === viewer.pagesCount,
       'In-place saving retains the attachment ID, path and PDF pages');
+    await wait(() => liveInternal._state.annotations.some(item => item.id === nativeNote.key),
+      'the annotation is visible in the reloaded reader');
     const retained = outlined.getAnnotations().find(item => item.key === nativeNote.key);
-    ok(retained && noteState(retained) === savedNote && liveInternal._state.annotations.some(item => item.id === nativeNote.key),
-      'The same Zotero note, text, color, position and tags remain in the open attachment');
+    ok(retained && noteState(retained) === savedNote, 'The same Zotero note, text, color, position and tags remain in the open attachment');
     const storage = Zotero.Sync.Storage.Local;
     await storage.checkForUpdatedFiles(outlined.libraryID, [outlined.id]);
     ok(outlined.attachmentSyncState === storage.SYNC_STATE_TO_UPLOAD,

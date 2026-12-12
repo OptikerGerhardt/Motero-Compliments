@@ -41,6 +41,33 @@ export function validOutlineEntry(entry, pages) {
     && (entry.x == null || Number.isFinite(entry.x)) && (entry.y == null || Number.isFinite(entry.y));
 }
 
+export function parseOutlineJSON(text, pages, available = MAX_OUTLINE_ENTRIES) {
+  let list;
+  try { list = JSON.parse(text.replace(/^\uFEFF/, '')); }
+  catch { return { error: 'format' }; }
+  if (!Array.isArray(list) || !list.length) return { error: 'format' };
+  if (list.length > available) return { error: 'limit' };
+
+  // Coherent PDF exports text with a zero-based level and one-based page.
+  const cpdf = Object.hasOwn(list[0] ?? {}, 'text') && !Object.hasOwn(list[0], 'title');
+  const entries = [];
+  let previousLevel = 0;
+  for (const [index, item] of list.entries()) {
+    let level = item?.level;
+    if (cpdf && Number.isInteger(level)) level++;
+    if (!cpdf && level === undefined) level = 1;
+    const entry = {
+      title: title(cpdf ? item?.text : item?.title),
+      pageIndex: Number.isInteger(item?.page) ? item.page - 1 : NaN,
+      level
+    };
+    if (!validOutlineEntry(entry, pages) || level > previousLevel + 1) return { error: 'entry', row: index + 1 };
+    entries.push(entry);
+    previousLevel = level;
+  }
+  return { entries };
+}
+
 export function outlineTree(entries, pages) {
   if (!entries.length || entries.length > MAX_OUTLINE_ENTRIES || !entries.every(entry => validOutlineEntry(entry, pages))) {
     throw Error('Invalid or empty outline');
