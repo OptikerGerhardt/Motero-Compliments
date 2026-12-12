@@ -3,6 +3,12 @@ import { outlineTree } from './outline.mjs';
 
 const name = PDFName.of;
 
+function hasSignature(pdf) {
+  const signedBytes = value => value instanceof PDFDict && value.has(name('ByteRange')) && value.has(name('Contents'));
+  return pdf.catalog.has(name('Perms')) || pdf.context.enumerateIndirectObjects().some(([, object]) =>
+    signedBytes(object) || (object instanceof PDFDict && signedBytes(object.get(name('V')))));
+}
+
 function visibleOutlineCount(context, first, last) {
   const seen = new Set();
   let count = 0;
@@ -18,9 +24,15 @@ function visibleOutlineCount(context, first, last) {
   throw Error('The existing PDF outline has an invalid last entry');
 }
 
-export async function appendOutline(bytes, entries) {
-  const pdf = await PDFDocument.load(new Uint8Array(bytes), { updateMetadata: false });
+export async function appendOutline(bytes, entries, { inPlace = false, pageCount } = {}) {
+  const pdf = await PDFDocument.load(new Uint8Array(bytes), { updateMetadata: false, throwOnInvalidObject: inPlace });
+  if (inPlace && hasSignature(pdf)) {
+    const error = Error('PDF is digitally signed');
+    error.code = 'SIGNED_PDF';
+    throw error;
+  }
   const pages = pdf.getPages();
+  if (inPlace && pages.length !== pageCount) throw Error('The PDF page count changed. Reopen the outline editor.');
   const nodes = outlineTree(entries, pages.length);
   const context = pdf.context;
   let rootRef = pdf.catalog.get(name('Outlines'));

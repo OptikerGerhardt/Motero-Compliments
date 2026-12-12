@@ -1,15 +1,11 @@
 import { contentData, waive } from './bridge.mjs';
 import { element } from './ui.mjs';
-import { detectHeadings, MAX_OUTLINE_ENTRIES, outlineEntries, validOutlineEntry } from './outline.mjs';
+import { detectHeadings, MAX_OUTLINE_ENTRIES, outlineEntries, parseOutlineJSON, validOutlineEntry } from './outline.mjs';
+import { canWriteOutline, refreshAttachmentOutline, snapshotOutlineSource, writeOutlineCopy, writeOutlineInPlace }
+  from './outline-file.mjs';
 import { getReadingTextLines } from './vendor/motero/reading-layout.mjs';
 
-export async function writeOutlineCopy(rootURI, source, destination, entries) {
-  if (source === destination) throw Error('Choose a new PDF path');
-  const scope = { setTimeout };
-  Services.scriptloader.loadSubScriptWithOptions(rootURI + 'outline-pdf.js', { target: scope, allowUnsafeURL: true });
-  const result = await scope.MoteroOutlinePDF.appendOutline(await IOUtils.read(source), entries);
-  await IOUtils.write(destination, result, { mode: 'create' });
-}
+const MAX_OUTLINE_JSON_BYTES = 4 * 1024 * 1024;
 
 async function saveCopy(state, entries) {
   const source = await state.reader._item.getFilePathAsync();
@@ -34,6 +30,7 @@ export function openOutlineEditor(state) {
   const { doc, t } = state;
   const pages = view.viewer.pagesCount;
   const entries = [];
+  let source, saving = false, reading = false;
   const dialog = element(doc, 'dialog', undefined, { class: 'motero-crop-editor', 'data-motero-outline-editor': '' });
   dialog.append(element(doc, 'h2', t('PDF-Inhaltsverzeichnis', 'PDF outline')));
   const field = (parent, label, input) => {
@@ -93,37 +90,97 @@ export function openOutlineEditor(state) {
       prefix: prefix.value, type: type.value, level: Number(level.value) }, pages));
   });
 
-  const scan = button(dialog, t('Überschriften im PDF suchen', 'Find headings in PDF'), async () => {
-    scan.disabled = true;
-    try {
-      const found = [];
-      for (let index = 0; index < pages && dialog.open && found.length < MAX_OUTLINE_ENTRIES; index++) {
-        status.textContent = t('Seite ', 'Page ') + (index + 1) + ' / ' + pages;
-        const pdfPage = waive(await view.app.pdfDocument.getPage(index + 1));
-        const viewport = waive(pdfPage.getViewport(contentData(view.win, { scale: 1 })));
-        const text = await pdfPage.getTextContent();
-        found.push(...detectHeadings(getReadingTextLines(text, viewport), index, viewport));
-        await Zotero.Promise.delay(0);
-      }
-      if (dialog.open) add(found);
+  const sources = element(doc, 'div', undefined, { class: 'motero-outline-sources' });
+  dialog.append(sources);
+  const scan = button(sources, t('Überschriften im PDF suchen', 'Find headings in PDF'), () => readEntries(async () => {
+    const found = [];
+    for (let index = 0; index < pages && dialog.open && found.length < MAX_OUTLINE_ENTRIES; index++) {
+      status.textContent = t('Seite ', 'Page ') + (index + 1) + ' / ' + pages;
+      const pdfPage = waive(await view.app.pdfDocument.getPage(index + 1));
+      const viewport = waive(pdfPage.getViewport(contentData(view.win, { scale: 1 })));
+      const text = await pdfPage.getTextContent();
+      found.push(...detectHeadings(getReadingTextLines(text, viewport), index, viewport));
+      await Zotero.Promise.delay(0);
     }
-    catch (error) { if (dialog.open) status.textContent = String(error.message || error); }
-    finally { scan.disabled = false; }
+    return found;
+  }));
+  const jsonFile = element(doc, 'input', undefined, { type: 'file', accept: '.json,application/json', hidden: '' });
+  const importOutline = button(sources, t('Gliederung aus JSON importieren…', 'Import outline from JSON…'), () => jsonFile.click());
+  sources.append(jsonFile);
+  jsonFile.addEventListener('change', () => {
+    const file = jsonFile.files[0];
+    jsonFile.value = '';
+    if (!file) return;
+    readEntries(async () => {
+      if (file.size > MAX_OUTLINE_JSON_BYTES) throw Error(t('Wähle eine JSON-Datei bis 4 MB.', 'Choose a JSON file up to 4 MB.'));
+      const text = await file.text();
+      const result = parseOutlineJSON(text, pages, MAX_OUTLINE_ENTRIES - entries.length);
+      if (result.entries) return result.entries;
+      if (result.error === 'entry') throw Error(t(
+        `Prüfe bei Eintrag ${result.row} Titel, PDF-Seite (1–${pages}) und Hierarchieebene.`,
+        `Check the title, PDF page (1–${pages}) and outline level in entry ${result.row}.`));
+      if (result.error === 'limit') throw Error(t(`Die Vorschau fasst höchstens ${MAX_OUTLINE_ENTRIES} Einträge.`,
+        `The preview holds up to ${MAX_OUTLINE_ENTRIES} entries.`));
+      throw Error(t('Wähle eine JSON-Liste mit Gliederungseinträgen.', 'Choose a JSON list of outline entries.'));
+    });
   });
   const preview = element(doc, 'ol', undefined, { class: 'motero-outline-preview' });
   const status = element(doc, 'p', '', { role: 'status' });
   dialog.append(preview, status);
   const actions = element(doc, 'footer');
   dialog.append(actions);
-  const save = button(actions, t('PDF-Kopie speichern…', 'Save PDF copy…'), async () => {
-    save.disabled = true;
+  const save = button(actions, t('In dieser PDF speichern', 'Save to this PDF'), () => runSave(async data => {
+    await writeOutlineInPlace(state, source, data, pages);
+    refreshAttachmentOutline(state.reader._item.id).catch(error => {
+      Zotero.logError(error);
+      state.error(Error(t('Gliederung gespeichert. Öffne die PDF erneut, um sie anzuzeigen.',
+        'Outline saved. Reopen the PDF to show it.')));
+    });
+    return true;
+  }));
+  const copy = button(actions, t('PDF-Kopie speichern…', 'Save PDF copy…'), () => runSave(data => saveCopy(state, data)));
+  const close = button(actions, t('Schließen', 'Close'), () => dialog.close());
+
+  async function readEntries(load) {
+    if (saving || reading) return;
+    reading = true;
+    syncControls();
     try {
-      if (await saveCopy(state, entries.map(entry => ({ ...entry })))) dialog.close();
+      const found = await load();
+      if (dialog.open) add(found);
     }
-    catch (error) { status.textContent = String(error.message || error); }
-    finally { save.disabled = !entries.length; }
-  });
-  button(actions, t('Schließen', 'Close'), () => dialog.close());
+    catch (error) { if (dialog.open) status.textContent = String(error.message || error); }
+    finally { reading = false; syncControls(); }
+  }
+
+  async function runSave(action) {
+    if (saving || reading || !entries.length) return;
+    saving = true;
+    syncControls();
+    status.textContent = t('Gliederung wird gespeichert …', 'Saving outline…');
+    try {
+      if (await action(entries.map(entry => ({ ...entry })))) dialog.close();
+      else status.textContent = '';
+    }
+    catch (error) {
+      status.textContent = error.code === 'SIGNED_PDF'
+        ? t('Die PDF ist digital signiert. Du kannst eine PDF-Kopie speichern.',
+          'The PDF is digitally signed. You can save a PDF copy.')
+        : String(error.message || error);
+    }
+    finally { saving = false; syncControls(); }
+  }
+
+  function syncControls() {
+    save.disabled = saving || reading || !entries.length || !source || !canWriteOutline(state);
+    copy.disabled = saving || reading || !entries.length;
+    scan.disabled = saving || reading;
+    importOutline.disabled = saving || reading;
+    close.disabled = saving;
+    manual.disabled = saving;
+    rules.disabled = saving;
+    preview.inert = saving;
+  }
 
   function render() {
     preview.replaceChildren();
@@ -139,7 +196,7 @@ export function openOutlineEditor(state) {
       button(item, t('Entfernen', 'Remove'), () => { entries.splice(index, 1); render(); });
       preview.append(item);
     }
-    save.disabled = !entries.length;
+    syncControls();
   }
   function add(found) {
     const available = MAX_OUTLINE_ENTRIES - entries.length;
@@ -150,8 +207,17 @@ export function openOutlineEditor(state) {
   }
 
   dialog.addEventListener('close', () => { state.dialogs.delete(dialog); dialog.remove(); }, { once: true });
+  dialog.addEventListener('cancel', event => { if (saving) event.preventDefault(); });
   state.dialogs.add(dialog);
   doc.body.append(dialog);
   render();
   dialog.showModal();
+  if (canWriteOutline(state)) snapshotOutlineSource(state).then(snapshot => {
+    source = snapshot;
+    syncControls();
+  }, error => {
+    save.title = String(error.message || error);
+    if (dialog.open) status.textContent = save.title;
+  });
+  else save.title = t('Die PDF ist hier schreibgeschützt.', 'The PDF is read-only here.');
 }
