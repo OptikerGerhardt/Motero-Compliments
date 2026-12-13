@@ -13,11 +13,39 @@ Das Manifest erlaubt Zotero 7–10. Der tatsächliche Desktop-Teststand steht in
 [docs/TESTING.md](docs/TESTING.md); andere Plattformen/Versionen sind dadurch
 nicht automatisch verifiziert.
 
+## Anmerkungen und Überschriften als Markdown kopieren
+
+Unter **Einstellungen → Zitieren → Motero – Anmerkungen kopieren…** die eigenen Vorlagen
+aktivieren. Eine Farbe wählen, Platzhalter anklicken oder selbst schreiben und die
+Vorschau prüfen. **Speichern** übernimmt die Vorlagen für alle PDFs in diesem Zotero-Profil.
+Ein leeres Farbfeld verwendet die Standardvorlage.
+
+Im PDF oder in der Seitenleiste eine oder mehrere Markierungen oder Unterstreichungen
+auswählen und **Strg+C** (macOS **⌘C**) drücken. Die folgenden Vorlagen sind voreingestellt.
+
+- **Standard, auch Grün** jeweils mit verlinkter Quelle
+  `{{quote}} — [{{source}}]({{annotationLink}})`
+- **Grau** als verlinkte Überschrift
+  `[{{text}}]({{annotationLink}})`
+
+`{{text}}` ist die markierte Passage, `{{quote}}` setzt die gewählten Anführungszeichen
+darum. Nur `{{comment}}` fügt den Kommentar ein. `{{source}}` verwendet die Kurzangabe
+des Autors, ersatzweise den Titel oder „PDF“. Verfügbar sind auch `{{author}}`,
+`{{title}}`, `{{year}}` und `{{citationKey}}` (Zotero-Feld oder „Citation Key“ in Extra).
+`{{page}}` ist die Seitenbezeichnung, `{{pageNumber}}` die PDF-Seite ab 1.
+`{{annotationLink}}`, `{{pageLink}}` und `{{itemLink}}` verweisen auf die Markierung,
+die PDF-Seite und den Bibliothekseintrag. Andere Annotationstypen, gemischte Auswahlen
+mit solchen Typen und einfache Textauswahlen kopiert Zotero wie gewohnt.
+
+In der **Gliederung** eine Überschrift mit Seitenziel rechts anklicken und
+**Überschrift als Markdown-Link kopieren** wählen. Das funktioniert auch bei
+deaktivierten Vorlagen.
+
 ## Bedienung
 
 - **Aa → PDF-Zuschnitt** enthält die Zuschnitt-Einstellungen direkt im nativen
   Erscheinungsbild-Menü: Segmenttasten wie bei Scrolling, mit nativer Schrift
-  und passenden Icons. Im Rechtsklick-Menü stehen keine Plugin-Einträge.
+  und passenden Icons.
 - **Automatisch** erkennt Textkörper, Kopf-/Fußzeilen und Marginalien mit Moteros
   Leserlogik, einschließlich Scans und lokaler Layoutanalyse. Die Option
   **Randnotizen** und **Randverweise** lassen sich unabhängig ein-/ausschließen.

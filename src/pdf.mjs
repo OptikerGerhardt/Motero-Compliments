@@ -5,6 +5,7 @@ import { policyBounds, constrainReadingFrame } from './crop-policy.mjs';
 import { WorkQueue, preparationPages } from './work-queue.mjs';
 import { cropForPage, paddedBounds, pageBookmarks, isReaderBookmark } from './core.mjs';
 import { waive, contentData, signal, drawingHook } from './bridge.mjs';
+import { listenForCopy } from './reader-copy.mjs';
 import { PDF_CSS } from './styles.mjs';
 import { flagIcon } from './ui.mjs';
 const FULL = [0, 0, 1, 1];
@@ -134,6 +135,7 @@ export class PDFView {
     this.resize.observe(this.viewer.container);
     this.unload = () => this.destroy();
     this.win.addEventListener('unload', this.unload);
+    this.removeCopy = listenForCopy(state, this.win);
     this.previousScale = this.viewer.currentScaleValue;
     this.schedule(true);
   }
@@ -374,6 +376,7 @@ export class PDFView {
     this.closed = true; this.generation++; this.warmQueue = [];
     this.win.clearTimeout(this.timer);
     this.win.clearTimeout(this.warmTimer);
+    this.removeCopy?.();
     this.analysis.destroy(); this.resize.disconnect();
     this.layout.destroy();
     this.viewer.container.removeEventListener('scroll', this.scroll);

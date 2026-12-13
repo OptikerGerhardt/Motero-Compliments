@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Configure Markdown copy templates per PDF highlight color in Cite preferences and copy headings from the outline as page links.
+
 ## 0.3.0
 
 - Replace crop/fit dropdowns and include/exclude switches with native Appearance segmented buttons, matching fonts and 20×20 line icons.

@@ -2,9 +2,12 @@ import { settings, preferenceKey, pageBookmarks, bookmarkAnnotation, SerialQueue
 import { PDFView } from './pdf.mjs';
 import { waive, contentData, signal } from './bridge.mjs';
 import { element, flagIcon } from './ui.mjs';
+import { listenForCopy, listenForOutline } from './reader-copy.mjs';
+import { registerCopySettings } from './copy-settings.mjs';
 import { ReaderUI } from './reader-ui.mjs';
 export { signal as readerSignal } from './bridge.mjs';
 
+let removeCopySettings;
 const states = new Map();
 const bindings = [];
 let active = false, pluginID, pluginRoot;
@@ -25,6 +28,8 @@ export class ReaderState {
     doc.defaultView.addEventListener('unload', this.unload);
     this.observer = new doc.defaultView.MutationObserver(signal(doc.defaultView, () => this.discover()));
     this.observer.observe(doc.body, contentData(doc.defaultView, { childList: true, subtree: true }));
+    this.removeCopy = listenForCopy(this, doc.defaultView);
+    this.removeOutlineMenu = listenForOutline(this);
     this.ui = new ReaderUI(this);
     this.discover();
   }
@@ -141,6 +146,8 @@ export class ReaderState {
     this.closed = true; this.observer.disconnect();
     this.doc.defaultView.removeEventListener('unload', this.unload);
     this.doc.defaultView.clearTimeout(this.errorTimer); this.status?.remove();
+    this.removeCopy();
+    this.removeOutlineMenu();
     for (const dialog of this.dialogs) dialog.close();
     for (const entry of this.views.values()) entry.destroy();
     this.ui.destroy();
@@ -172,6 +179,7 @@ function toolbar({ reader, doc }) {
 export async function startup({ id, rootURI }) {
   // Reader event handlers are registered synchronously during plugin startup.
   active = true; pluginID = id; pluginRoot = rootURI;
+  removeCopySettings = registerCopySettings(t);
   const register = (type, fn) => { Zotero.Reader.registerEventListener(type, fn, id); bindings.push([type, fn]); };
   register('renderToolbar', toolbar);
   // Plugin enables/upgrades must also adopt already open tabs and reader windows.
@@ -187,6 +195,8 @@ export async function startup({ id, rootURI }) {
 }
 let observerID;
 export function shutdown() {
+  removeCopySettings?.();
+  removeCopySettings = null;
   active = false;
   if (observerID) Zotero.Notifier.unregisterObserver(observerID);
   observerID = null;
