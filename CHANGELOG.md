@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.4.0
+
+- Create PDF outlines manually, from headings or annotations, or import JSON. Preview entries and save them in the existing Zotero attachment or export a copy.
+- Configure Markdown templates by highlight color under Cite and copy outline headings as page links.
+- Copy annotation colors and tags while protecting bookmark markers and external annotations.
+- Recognize Android bookmark tags and preserve edited notes.
+- Prioritize the visible PDF page and improve automatic cropping for scanned pages, columns and marginal content.
+
 ## 0.3.0
 
 - Replace crop/fit dropdowns and include/exclude switches with native Appearance segmented buttons, matching fonts and 20×20 line icons.

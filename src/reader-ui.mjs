@@ -1,7 +1,9 @@
+import { openOutlineEditor } from './outline-ui.mjs';
 import { element, flagIcon, showEditor } from './ui.mjs';
 import { isReaderBookmark } from './core.mjs';
 import { READER_CSS } from './styles.mjs';
 import { icon } from './icons.mjs';
+import { removeLegacyBookmarkPrefix } from './vendor/motero/reader-bookmark.mjs';
 
 export class ReaderUI {
   constructor(state) {
@@ -20,6 +22,14 @@ export class ReaderUI {
     const outline = this.doc.getElementById('viewOutline');
     if (outline && !this.doc.getElementById('viewMoteroBookmarks')) this.attachSidebar(outline);
     if (this.search && !this.search.isConnected) this.doc.querySelector('.sidebar-toolbar .end')?.append(this.search);
+    const end = this.doc.querySelector('.sidebar-toolbar .end');
+    if (outline && end && !this.outlineTool?.isConnected) {
+      const text = this.state.t('PDF-Inhaltsverzeichnis erstellen', 'Create PDF outline');
+      this.outlineTool = element(this.doc, 'button', '+', { type: 'button', class: 'toolbar-button motero-outline-tool',
+        'aria-label': text, title: text, 'data-tabstop': '1' });
+      this.outlineTool.addEventListener('click', () => openOutlineEditor(this.state));
+      end.prepend(this.outlineTool);
+    }
     const popup = this.doc.querySelector('.appearance-popup');
     if (popup && !popup.querySelector('[data-motero-crop-settings]')) {
       const reference = popup.querySelector('.group .option > label') || popup;
@@ -99,11 +109,12 @@ export class ReaderUI {
       const go = element(doc, 'button', `${t('Seite', 'Page')} ${mark.pageLabel || mark.position.pageIndex + 1}`,
         { class: 'motero-go', type: 'button', 'data-tabstop': '1' });
       go.addEventListener('click', () => state.reader.navigate({ pageIndex: mark.position.pageIndex }));
-      const remove = element(doc, 'button', t('Löschen', 'Delete'), { type: 'button', 'data-tabstop': '1' });
-      remove.disabled = !state.canEdit() || mark.readOnly;
+      const remove = element(doc, 'button', t('Lesezeichen entfernen', 'Remove bookmark'),
+        { type: 'button', 'data-tabstop': '1' });
+      remove.disabled = !state.canEdit() || !!mark.readOnly || !!mark.isExternal;
       remove.addEventListener('click', () => state.removeBookmark(mark.id).catch(error => state.error(error)));
       header.append(icon, go, remove);
-      const comment = (mark.comment || '').replace(/^(?:Bookmark|Lesezeichen)\s*·\s*/i, '');
+      const comment = removeLegacyBookmarkPrefix(mark.comment);
       card.append(header, element(doc, 'div', comment, { class: 'motero-comment' }));
       this.list.append(card);
     }
@@ -171,6 +182,7 @@ export class ReaderUI {
     this.doc.getElementById('viewMoteroBookmarks')?.remove();
     this.doc.getElementById('moteroBookmarksView')?.remove();
     this.search?.remove();
+    this.outlineTool?.remove();
     for (const node of this.doc.querySelectorAll('[data-motero-crop-settings]')) node.remove();
     this.style.remove();
   }

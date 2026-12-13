@@ -1,5 +1,7 @@
 import { compactReadingImage } from './reading-image.mjs';
 import { getInkBounds } from './content-fit.mjs';
+import { analyzeTextScan } from './reading-scan-paper.mjs';
+import { detectReadingColumns } from './reading-columns.mjs';
 
 // PDF page indexes, not printed folios. Always sample adjacent odd/even pairs.
 export function getReadingSamples(count) {
@@ -29,8 +31,12 @@ const downloadStamp = text => {
 const romanFolio = '(?=[MDCLXVI])M{0,3}(?:CM|CD|D?C{0,3})(?:XC|XL|L?X{0,3})(?:IX|IV|V?I{0,3})';
 const editionFolio = '(?:\\d{1,4}|' + romanFolio + ')';
 const abReference = '[AB]\\s*' + editionFolio + '(?:\\s*[/–-]\\s*[AB]?\\s*' + editionFolio + ')?';
-const editionPattern = new RegExp('^(?:(?:(?:AA|Ak\\.?)\\s*)?(?:[IVXLC]+|\\d{1,3})\\s*[:,.]\\s*\\d{1,4}|'
-	+ abReference + '|\\[\\s*\\d{1,4}\\s*\\])$', 'i');
+const academyVolume = '(?:[IVXLC]+|\\d{1,3})';
+const academyPage = '\\d{1,4}(?:\\s*[,/]\\s*\\d{1,3})?';
+const academyReference = '(?:(?:AA|Ak\\.?)\\s*' + academyVolume + '(?:\\s*[:,.]\\s*|\\s+)' + academyPage
+    + '|' + academyVolume + '\\s*[:,.]\\s*' + academyPage + ')';
+const editionMarker = '(?:' + academyReference + '|' + abReference + '|[\\[⟦]\\s*\\d{1,4}\\s*[\\]⟧])';
+const editionPattern = new RegExp('^' + editionMarker + '$', 'i');
 const editionReference = text => editionPattern.test(text.trim());
 const romanReference = text => /^[IVXLCDM]{1,9}$/.test(text.trim())
     && new RegExp('^' + romanFolio + '$').test(text.trim());
@@ -39,11 +45,23 @@ const marginalReference = text => editionReference(text) || romanReference(text)
 
 function splitOuterReference(item, viewport) {
 	if (!item.chars?.length) return null;
-	let text = item.str.trim(), pattern = '(?:' + abReference + '|\\d{1,3}|\\[\\d{1,4}\\]|[*∗⋆✱✳✻✽•·∙⋅.†‡]+)';
-	let tail = text.match(new RegExp('^(.*\\S)\\s+(' + pattern + ')$', 'i'));
-	let head = !tail && text.match(new RegExp('^(' + pattern + ')\\s+(\\S.*)$', 'i'));
+	let text = item.str.trim(), pattern = '(?:' + abReference + '|' + romanFolio + '|\\d{1,3}|\\[\\d{1,4}\\]|[*∗⋆✱✳✻✽•·∙⋅.†‡]+)';
+	// Prefer the complete Academy citation over its final numeric fragment.
+	// Keep the legacy matcher and its narrower geometry for other markers.
+	let tail = text.match(new RegExp('^(.*?\\S)\\s+(' + academyReference + ')$', 'i'));
+	let head = !tail && text.match(new RegExp('^(' + academyReference + ')\\s+(\\S.*)$', 'i'));
+	const academy = !!(tail || head);
+	if (!academy) {
+		tail = text.match(new RegExp('^(.*\\S)\\s+(' + pattern + ')$', 'i'))
+            // OCR may omit the separator; geometry below still must prove detachment.
+            || text.match(/^(.*[^\s*∗⋆✱✳✻✽•·∙⋅.†‡])([*∗⋆✱✳✻✽•·∙⋅†‡]+)$/u);
+		head = !tail && text.match(new RegExp('^(' + pattern + ')\\s+(\\S.*)$', 'i'));
+	}
 	if (!tail && !head) return null;
 	let refText = tail ? tail[2] : head[1], bodyText = tail ? tail[1] : head[2];
+	// Standalone Roman folios must be canonical uppercase numerals, not words.
+	const roman = romanReference(refText);
+	if (/^[ivxlcdm]+$/i.test(refText) && !roman) return null;
 	let count = [...refText.replace(/\s/g, '')].length;
 	let chars = item.chars.filter(c => (c.u || c.c)?.trim() && c.rect?.length === 4);
 	if (chars.length <= count) return null;
@@ -61,10 +79,10 @@ function splitOuterReference(item, viewport) {
 	let baseline = body.at(tail ? -1 : 0).baseline;
 	// Same baseline and a separate outer position distinguish line references
 	// from superscript footnote markers, even in a single merged OCR item.
-	if (!(r[2] < 0.14 || r[0] > 0.86) || r[2] - r[0] > 0.1
+	if (!(r[2] < (academy || roman ? 0.30 : 0.14) || r[0] > (academy || roman ? 0.70 : 0.86)) || r[2] - r[0] > 0.1
 		|| !Number.isFinite(baseline) || !ref.every(c => Math.abs(c.baseline - baseline) < height * 0.2)
 		|| !editionReference(refText) && !romanReference(refText) && !marginalSymbol(refText) && !ref.every(c => c.fontSize < height * 0.9)
-		|| Math.max(r[0] - b[2], b[0] - r[2]) < 0.005) return null;
+		|| Math.max(r[0] - b[2], b[0] - r[2]) < (roman ? 0.012 : 0.005)) return null;
 	return [{ text: bodyText, rect: b, vertical: false, sideCandidate: false },
 		{ text: refText, rect: r, vertical: false, sideCandidate: true }];
 }
@@ -94,22 +112,32 @@ export function getReadingTextLines(content, viewport) {
 		let text = item.str.trim();
 		// OCR often places a line number directly against the final word's text
 		// box. Keep outer reference spans separate before merging body words.
-		let sideCandidate = (rect[2] < 0.20 || rect[0] > 0.80)
-			&& rect[2] - rect[0] < 0.1 && (/^\d{1,3}$/.test(text) || marginalReference(text) || marginalSymbol(text));
+		let sideCandidate = rect[2] - rect[0] < 0.1 && (
+            (rect[2] < 0.30 || rect[0] > 0.70) && editionReference(text)
+            || (rect[2] < 0.24 || rect[0] > 0.76) && text !== '.' && marginalSymbol(text)
+            || (rect[2] < 0.20 || rect[0] > 0.80) && (/^\d{1,3}$/.test(text) || marginalReference(text) || marginalSymbol(text)));
 		spans.push({ text, rect, font: item.fontName || style.fontFamily || null, vertical: Math.abs(dy) > Math.abs(dx), sideCandidate });
 	}
     // PDF text extraction can split “B XI” into independent items. Combine only
     // short, horizontally adjacent gutter spans before ordinary row merging.
     const consumed = new Set();
-    for (const a of spans) {
-        if (!/^[AB]$/i.test(a.text) || !(a.rect[2] < .2 || a.rect[0] > .8)) continue;
-        const b = spans.find(b => b !== a && !consumed.has(b) && romanReference(b.text)
-            && b.rect[0] >= a.rect[2] - .002 && b.rect[0] - a.rect[2] < .025
-            && Math.abs((a.rect[1]+a.rect[3]-b.rect[1]-b.rect[3])/2) < Math.max(a.rect[3]-a.rect[1],b.rect[3]-b.rect[1]) * .45);
-        if (!b) continue;
-        a.text += ' ' + b.text;
-        a.rect = [a.rect[0],Math.min(a.rect[1],b.rect[1]),b.rect[2],Math.max(a.rect[3],b.rect[3])];
-        a.sideCandidate = true; consumed.add(b);
+    const gutter = spans.filter(s => !s.vertical && (s.rect[2] < .30 || s.rect[0] > .70))
+        .sort((a, b) => a.rect[0] - b.rect[0]);
+    for (const a of gutter) {
+        if (consumed.has(a) || !/^(?:[AB]|AA|Ak\.?|[\[⟦])$/i.test(a.text)) continue;
+        let text = a.text, rect = a.rect, parts = [];
+        for (const b of gutter) {
+            if (b === a || consumed.has(b) || !/^[\dIVXLCDM\s:,./\]⟧–-]+$/i.test(b.text)
+                || b.rect[0] < rect[2] - .002 || b.rect[0] - rect[2] >= .025 || b.rect[2] - a.rect[0] > .10
+                || Math.abs((a.rect[1]+a.rect[3]-b.rect[1]-b.rect[3])/2) >= Math.max(a.rect[3]-a.rect[1],b.rect[3]-b.rect[1]) * .45) continue;
+            text += ' ' + b.text;
+            rect = [rect[0], Math.min(rect[1], b.rect[1]), b.rect[2], Math.max(rect[3], b.rect[3])];
+            parts.push(b);
+            if (editionReference(text)) {
+                Object.assign(a, { text, rect, sideCandidate: true });
+                for (const part of parts) consumed.add(part);
+            }
+        }
     }
     spans = spans.filter(s => !consumed.has(s));
 	spans.sort((a, b) => a.rect[1] - b.rect[1] || a.rect[0] - b.rect[0]);
@@ -178,23 +206,31 @@ function sameHeaderBand(a, b) {
 	return Math.abs(a.y0 - b.y0) < 0.012 && Math.abs(a.y1 - b.y1) < 0.012;
 }
 
+function readingTextEdges(lines) {
+    const prose = lines.filter(line => !line.sideCandidate && !line.vertical && line.text.length > 30
+        && line.rect[2] - line.rect[0] > .28 && line.rect[1] > .12 && line.rect[3] < .85);
+    if (prose.length < 3) return null;
+    const quarter = values => values.sort((a,b) => a-b)[Math.floor(values.length*.25)];
+    return [quarter(prose.map(line => line.rect[0])), -quarter(prose.map(line => -line.rect[2]))];
+}
+
 // An isolated small running head with a separate outer folio is strong local
-// evidence, even when the chapter changes between the sampled pages.
-function hasRunningFolio(line, lines, bodyHeight) {
-    if (!bodyHeight || line.vertical || line.text.length < 8 || line.text.length > 140
+// evidence, even when paired-page book margins place it far from the paper edge.
+function runningFolio(line, lines, bodyHeight, edges) {
+    if (!bodyHeight || line.vertical || line.text.length < 4 || line.text.length > 140
             || line.rect[3] >= .2 || line.rect[3]-line.rect[1] > bodyHeight*1.25
             || /^(?:\d+\s+)?(?:chapter|kapitel|section|teil)\b|^\d+[.)]\s/i.test(line.text.trim())) return false;
-    const folio = lines.find(other => other !== line && pageNumber(other.text)
-        && !romanReference(other.text)
-        && (other.rect[2] < .18 || other.rect[0] > .82)
-        && (other.rect[2] < line.rect[0] || other.rect[0] > line.rect[2])
+    const folio = lines.find(other => other !== line && (pageNumber(other.text) || editionReference(other.text))
+        && other.rect[2]-other.rect[0] < .10
+        && ((other.rect[2] < .18 || edges && other.rect[0] < edges[0]+.025) && line.rect[0]-other.rect[2] > .04
+            || (other.rect[0] > .82 || edges && other.rect[2] > edges[1]-.025) && other.rect[0]-line.rect[2] > .04)
         && Math.abs(other.rect[1]+other.rect[3]-line.rect[1]-line.rect[3]) < bodyHeight);
     const next = lines.filter(l => l !== line && l !== folio && l.text.length > 15 && l.rect[1] > line.rect[3])
         .sort((a,b)=>a.rect[1]-b.rect[1])[0];
     const merged = line.rect[2]-line.rect[0]>.5 && (line.rect[0]<.13 || line.rect[2]>.87)
         && line.rect[3]-line.rect[1]<=bodyHeight*1.05
         && /^(?:\d{1,5}\s+.{8,}|.{8,}\s+\d{1,5})$/.test(line.text.trim());
-    return (!!folio || merged) && !!next && next.rect[1]-line.rect[3] > bodyHeight*.7;
+    return (!!folio || merged) && !!next && next.rect[1]-line.rect[3] > bodyHeight*.7 ? {folio} : null;
 }
 
 function footerCandidatesFor(lines, fallbackHeight = 0) {
@@ -273,10 +309,20 @@ export function buildReadingModel(pages) {
 
 export function getReadingExclusions(lines, model = { repeated: new Set() }, pageIndex = null, { includeMarginalia = false, headerRule = null } = {}) {
 	let excluded = new Set();
+    const bodyHeight = bodyLineHeight(lines);
+    const edges = readingTextEdges(lines);
 	for (let line of lines) {
 		let [x0, y0, x1, y1] = line.rect;
 		let outer = isOuter(line);
 		if (outer && downloadStamp(line.text)) excluded.add(line);
+        // A small isolated outer Roman folio near a chapter opening is not its title.
+        if (romanReference(line.text) && y1 < .16 && (x1 < .22 || x0 > .78)
+                && bodyHeight && y1 - y0 <= bodyHeight * 1.1) {
+            const peer = lines.some(other => other !== line && other.rect[1] < y1 && other.rect[3] > y0);
+            const gap = Math.min(Infinity, ...lines.filter(other => other.text.length > 10 && other.rect[1] > y1)
+                .map(other => other.rect[1] - y1));
+            if (!peer && gap > bodyHeight * .65 && gap < .08) excluded.add(line);
+        }
 		// Footnotes can be short, small and repeated. None of those alone is
 		// grounds for removing them: ordinary bottom text remains content.
 		let adjacentText = lines.some(other => other !== line && other.text.length > 2
@@ -294,26 +340,31 @@ export function getReadingExclusions(lines, model = { repeated: new Set() }, pag
             if (y1 < 0.10 && (!model.bodyHeight || y1-y0 <= model.bodyHeight*1.1) || y0 > 0.94 && !peer || y0 > 0.85 && detached && !peer || learned && !peer) excluded.add(line);
         }
 	}
-	let bodyHeight = bodyLineHeight(lines);
 	for (let line of footerCandidatesFor(lines, model.bodyHeight)) {
 		if (model.footerBands?.some(band => sameHeaderBand(band, { y0: line.rect[1], y1: line.rect[3] }))) {
 			excluded.add(line);
 		}
 	}
 	const headerCandidates = new Set(headerCandidatesFor(lines));
+    const pairedFolios = new Map();
 	let headers = lines.filter(line => {
 		let [ , y0, , y1] = line.rect;
         const h = y1-y0;
-        const next = lines.filter(l=>l!==line && l.text.length>30 && l.rect[1]>y1).sort((a,b)=>a.rect[1]-b.rect[1])[0];
+        const next = lines.filter(l=>l!==line && l.text.length>(headerRule?2:30) && l.rect[1]>y1).sort((a,b)=>a.rect[1]-b.rect[1])[0];
         const isolated = next && next.rect[1]-y1 > bodyHeight*.8;
         if (headerRule && y1 <= headerRule[0]+.003 && headerRule[0]-y1 < .055
-            && y1<.23 && h<=bodyHeight*1.2 && isolated
+            && y1<.23 && h<=Math.max(bodyHeight*1.2,.028)
+            && (!next || next.rect[1]-y1 > Math.min(bodyHeight*.8 || h*.8,h*.8))
             && !/^(?:chapter|kapitel|section|teil)\s|^\d+[.)]\s/i.test(line.text.trim())) return true;
         // A small detached author list is local evidence even on the first page
         // of a newly encountered chapter. Preserve ordinary small headings.
         if (y1 < .15 && isolated && h<bodyHeight*.92 && line.text.split(',').length>=3
             && line.text.length<180 && !/[.!?]$/.test(line.text.trim())) return true;
-		if (hasRunningFolio(line, lines, bodyHeight)) return true;
+        const pair = runningFolio(line, lines, bodyHeight, edges);
+        if (pair) {
+            if (pair.folio) pairedFolios.set(line, pair.folio);
+            return true;
+        }
 		if (line.sideCandidate && marginalReference(line.text)) return false;
 		if (line.vertical || y1 >= 0.23 || bodyHeight && y1 - y0 > bodyHeight * 1.1) return false;
 		let knownBand = model.headerBands?.some(band => (band.parity === undefined
@@ -328,20 +379,18 @@ export function getReadingExclusions(lines, model = { repeated: new Set() }, pag
 		else block.push(line);
 	}
 	for (let block of blocks) {
-		let end = Math.max(...block.map(l => l.rect[3]));
-		let height = Math.max(...block.map(l => l.rect[3] - l.rect[1]));
+        const members = new Set([...block, ...block.map(line => pairedFolios.get(line)).filter(Boolean)]);
+        const end = Math.max(...Array.from(members, line => line.rect[3]));
+        const height = Math.max(...Array.from(members, line => line.rect[3] - line.rect[1]));
 		// Tall glyph boxes can overlap the next body line. That is continuous
 		// text, not a whitespace gap after a running header.
-		if (lines.some(l => !headers.includes(l) && !excluded.has(l) && l.rect[1] < end
+		if (lines.some(l => !members.has(l) && !headers.includes(l) && !excluded.has(l) && l.rect[1] < end
 			&& l.rect[3] > end && l.rect[0] < 0.85 && l.rect[2] > 0.15)) continue;
-		let next = lines.filter(l => !headers.includes(l) && !excluded.has(l) && l.rect[1] > end
+		let next = lines.filter(l => !members.has(l) && !headers.includes(l) && !excluded.has(l) && l.rect[1] > end
 			&& l.rect[0] < 0.85 && l.rect[2] > 0.15).sort((a, b) => a.rect[1] - b.rect[1])[0];
-		if (next && next.rect[1] - end > height * 0.65) {
-            block.forEach(l => excluded.add(l));
-            for (const head of block.filter(l=>hasRunningFolio(l,lines,bodyHeight))) {
-                for (const folio of lines) if (pageNumber(folio.text) && (folio.rect[2]<.18 || folio.rect[0]>.82)
-                    && Math.abs(folio.rect[1]+folio.rect[3]-head.rect[1]-head.rect[3])<bodyHeight) excluded.add(folio);
-            }
+		if (next && next.rect[1] - end > height * 0.65
+            || headerRule && end <= headerRule[0]+.003 && !next) {
+            for (const member of members) excluded.add(member);
         }
 	}
 
@@ -372,6 +421,16 @@ export function getReadingExclusions(lines, model = { repeated: new Set() }, pag
 		if (!marginalReference(line.text) && !marginalSymbol(line.text)) continue;
 		let [x0, y0, x1, y1] = line.rect;
 		if (x1 - x0 > 0.10) continue;
+        const edition = editionReference(line.text);
+        // Mixed-font and OCR text may split an inline citation from a single
+        // adjacent word. Preserve these too, but not another short folio or reference.
+        const touchesText = edition && lines.some(other => other !== line && !other.sideCandidate
+            && (other.text.length > 10 || /\p{L}/u.test(other.text)
+                && !marginalReference(other.text) && !pageNumber(other.text))
+            && other.rect[1] < y1 && other.rect[3] > y0
+            && Math.max(x0 - other.rect[2], other.rect[0] - x1) < .004);
+        // The same inline-citation guard must also protect sparse pages.
+        if (touchesText) continue;
         // Use the robust body column of the page, even beside a short chapter
         // heading or a blank baseline. A centered “I.” remains a heading.
         let body = lines.filter(other => !other.sideCandidate && !other.vertical && other.text.length > 30
@@ -386,7 +445,8 @@ export function getReadingExclusions(lines, model = { repeated: new Set() }, pag
                 && Math.abs((other.rect[1]+other.rect[3]-y0-y1)/2) < bodyHeight
                 && other.rect[0] > x1 && other.rect[0]-x1 < .065)) continue;
             const right = -quantile(body.map(l=>-l.rect[2]));
-            if (x1 < left-.004 && x1 < .22 || x0 > right+.004 && x0 > .78
+            if ((x1 < left-.004 && x1 < (edition ? .30 : .22)
+                || x0 > right+.004 && x0 > (edition ? .70 : .78))
                 || marginalSymbol(line.text) && (x0 >= right-.002 && x0>.82 || x1 <= left+.002 && x1<.18)) excluded.add(line);
         }
         else {
@@ -401,33 +461,131 @@ function findRunningHeadRule(image, lines) {
     const {width,height,data} = image;
     if (!width || !height || !data) return null;
     const body = bodyLineHeight(lines);
-    if (!body) return null;
     let start = null;
     for (let y=0;y<Math.min(height,Math.ceil(height*.23));y++) {
         let ink=0;
-        for(let x=0;x<width;x++) if(data[y*width+x]<210) ink++;
+        for(let x=0;x<width;x++) if(data[y*width+x]<235) ink++;
         if(ink>width*.55) { if(start===null) start=y; }
         else if(start!==null) {
             const band=[start/height,y/height];
+            const above=lines.filter(l=>!l.vertical && l.rect[3]<=band[0]+.003
+                && band[0]-l.rect[3]<.055 && l.rect[3]-l.rect[1]<=.028);
+            // Image-only body pages still have a text running head and a tiny
+            // outer folio. Require that pair and visible content below the rule
+            // before accepting a separator without ordinary body text.
+            // Readable plate labels are not folios; private-use glyphs may be
+            // font-encoded folios and still require the paired geometry below.
+            const paired=above.some(head=>head.text.length>5 && above.some(folio=>folio!==head
+                && folio.text.trim().length<=8
+                && (/^\d{1,5}$/.test(folio.text.trim()) || romanReference(folio.text)
+                    || /^\p{Co}+$/u.test(folio.text.trim()))
+                && (folio.rect[2]<.22 || folio.rect[0]>.78)
+                && (folio.rect[2]<head.rect[0] || folio.rect[0]>head.rect[2])
+                && Math.abs(folio.rect[1]+folio.rect[3]-head.rect[1]-head.rect[3])<.02));
+            let contentRows=0;
+            if (paired) for(let row=y+Math.ceil(height*.008);row<Math.min(height,y+height*.12);row++) {
+                let ink=0;
+                for(let x=0;x<width;x++) if(data[row*width+x]<235) ink++;
+                if(ink>width*.05) contentRows++;
+            }
             if(y-start<=Math.max(3,height*.005)
                 && lines.some(l=>l.text.length>5 && l.rect[3]<=band[0]+.003 && band[0]-l.rect[3]<.055)
-                && lines.some(l=>l.text.length>30 && l.rect[1]>band[1] && l.rect[1]-band[1]<.065)) return band;
+                && (paired && contentRows>=3 || (body || lines.length>=4)
+                && lines.some(l=>l.text.length>2 && l.rect[1]>band[1] && l.rect[1]-band[1]<.065)
+                && new Set(lines.filter(l=>l.text.length>2 && l.rect[1]>band[1])
+                    .map(l=>Math.round(l.rect[1]/.006))).size>=3)) return band;
             start=null;
         }
     }
     return null;
 }
 
+
+// Unlabelled raster stars/dots survive OCR surprisingly often. Only consider
+// tiny disconnected marks beyond a well-supported prose column, never images
+// or text-free scans. A four-pixel guard protects italic overhang and body ink.
+function getRasterMarginalia(image, lines, scan = null) {
+    if (!image) return [];
+    image=compactReadingImage(image);
+    const {width,height}=image, data = scan?.data || image.data;
+    const h=scan?.body?.lineHeight || bodyLineHeight(lines);
+    if (width<200 || height<200) return [];
+    const prose=lines.filter(l=>!l.vertical && !l.sideCandidate && l.text.length>30
+        && l.rect[2]-l.rect[0]>.35 && l.rect[1]>.12 && l.rect[3]<.9
+        && l.rect[3]-l.rect[1]>h*.8 && l.rect[3]-l.rect[1]<h*1.2);
+    if ((!scan?.body && prose.length<6) || !h) return [];
+    const quantile=a=>a.sort((a,b)=>a-b)[Math.floor(a.length*.25)];
+    const left=scan?.body?.left ?? quantile(prose.map(l=>l.rect[0])), right=scan?.body?.right ?? -quantile(prose.map(l=>-l.rect[2]));
+    const top=Math.floor((scan?.body?.top ?? Math.min(...prose.map(l=>l.rect[1])))*height);
+    const bottom=Math.ceil((scan?.body?.bottom ?? Math.max(...prose.map(l=>l.rect[3])))*height);
+    const seen=new Uint8Array(width*height), marks=[];
+    const sideGap = scan?.body ? 2 : 4;
+    for (const [start,end] of [[0,Math.floor(left*width)-sideGap],[Math.ceil(right*width)+sideGap,width]]) {
+        for(let y=top;y<bottom;y++) for(let x=start;x<end;x++) {
+            const first=y*width+x;
+            if(seen[first] || data[first]>=225) continue;
+            const queue=[first];seen[first]=1;
+            let strong = 0;
+            let x0=x,x1=x,y0=y,y1=y;
+            for(let at=0;at<queue.length;at++) {
+                const p=queue[at], px=p%width, py=Math.floor(p/width);
+                x0=Math.min(x0,px);x1=Math.max(x1,px);y0=Math.min(y0,py);y1=Math.max(y1,py);
+                if (data[p] < 210) strong++;
+                for(let dy=-1;dy<=1;dy++) for(let dx=-1;dx<=1;dx++) {
+                    const nx=px+dx,ny=py+dy,n=ny*width+nx;
+                    if(nx<start || nx>=end || ny<top || ny>=bottom || seen[n] || data[n]>=225) continue;
+                    seen[n]=1;queue.push(n);
+                }
+            }
+            if(x1-x0+1>width*.035 || y1-y0+1>Math.max(3,h*height*1.1)) continue;
+            if (scan?.body) {
+                const w=x1-x0+1, markHeight=y1-y0+1, size=Math.round(h*height*.73);
+                if (x0===start && start>0 || x1===end-1 && end<width || Math.max(w,markHeight)>size
+                    || Math.max(w,markHeight)>Math.min(w,markHeight)*2.5 || queue.length<3) continue;
+                // Without OCR, keep groups of glyphs such as I., II. and III.
+                // that are printed as part of an indented paragraph or list.
+                const gap=Math.max(2,Math.round(h*height*.26));
+                let neighbor=false;
+                for(let yy=Math.max(0,y0-gap);yy<=Math.min(height-1,y1+gap) && !neighbor;yy++) {
+                    for(let xx=Math.max(0,x0-gap);xx<=Math.min(width-1,x1+gap);xx++) {
+                        if (xx>=x0 && xx<=x1 && yy>=y0 && yy<=y1) continue;
+                        if (data[yy*width+xx]<210) { neighbor=true; break; }
+                    }
+                }
+                if (neighbor) continue;
+            }
+            const rect=[x0/width,y0/height,(x1+1)/width,(y1+1)/height];
+            // Known text, including footnote labels and references, follows the
+            // semantic rules instead of being erased as an unknown raster mark.
+            if(lines.some(l=>l.rect[0]<rect[2] && l.rect[2]>rect[0]
+                && l.rect[1]<rect[3] && l.rect[3]>rect[1])) continue;
+            if (strong >= 2) marks.push(rect);
+        }
+    }
+    return marks;
+}
+
 export function getReadingBounds(image, lines, model, pageIndex = null, options = {}) {
 	image = compactReadingImage(image);
-	let ignored = getReadingExclusions(lines, model, pageIndex, {...options,headerRule:findRunningHeadRule(image,lines)});
+	const headerRule = findRunningHeadRule(image,lines);
+	const running = getReadingExclusions(lines, model, pageIndex, { includeMarginalia: true, headerRule });
+	const ignored = options.includeMarginalia ? [...running] : getReadingExclusions(lines, model, pageIndex, { headerRule });
+	const scan = lines.length - running.length < 3 ? analyzeTextScan(image) : null;
+	if (scan?.running) ignored.push(scan.running);
+	if (!options.includeMarginalia) ignored.push(...getRasterMarginalia(image, lines, scan));
 	let { width, height } = image;
-	let data = new Uint8ClampedArray(image.data);
+	let data = new Uint8ClampedArray(scan?.data || image.data);
     const red = image.red && new Uint8ClampedArray(image.red);
     const whiten=(start,end)=>{data.fill(255,start,end);red?.fill(255,start,end);};
+    // Whiten only the detected separator of a confirmed excluded running head.
+    if (headerRule && ignored.some(r=>r[3]<=headerRule[0]+.003)
+        && !lines.some(l=>!ignored.includes(l.rect) && l.rect[1]<headerRule[1] && l.rect[3]>headerRule[0])) {
+        whiten(Math.max(0,Math.floor(headerRule[0]*height)-1)*width,
+            Math.min(height,Math.ceil(headerRule[1]*height)+1)*width);
+    }
 	// Neutral gray scan paper is not ink. Only normalize it when many distinct
 	// text-like horizontal bands support that interpretation; keep photos intact.
-	if (lines.length < 3) {
+	if (!scan && lines.length < 3) {
 		let histogram = image.histogram, samples = image.samples;
 		let paper = 160;
 		for (let value = 161; value <= 246; value++) if (histogram[value] > histogram[paper]) paper = value;
@@ -498,16 +656,45 @@ export function getReadingBounds(image, lines, model, pageIndex = null, options 
 			}
 		}
 	}
-	let bounds = getInkBounds({ data, width, height, channels:1 }, { trimVertical: false, trimHorizontal: !options.includeMarginalia });
+	const ignoredRects = new Set(ignored);
+	const retained = lines.filter(line => !ignoredRects.has(line.rect));
+	const canTrimHorizontal = ({ start, end }, counts) => {
+		// Keep text near the reading column. Tiny detached notes in the outer
+		// paper gutter still follow Desktop's separate marginalia preference.
+		if (retained.some(({ rect: [left, , right] }) => left < .90 && right > .10
+				&& left * width < end && right * width > start)) return false;
+		let ink = 0;
+		for (let x = start; x < end; x++) ink += counts[x];
+		return ink < Math.max(5, width * height * .0015);
+	};
+	let bounds = getInkBounds({ data, width, height, channels:1 }, {
+		trimVertical: false, trimHorizontal: !options.includeMarginalia, canTrimHorizontal,
+	});
 	return bounds && bounds[2] - bounds[0] > 0.015 && bounds[3] - bounds[1] > 0.015 ? bounds : null;
 }
 
-export function getReadingMarginalia(lines, model, pageIndex) {
-	let always = new Set(getReadingExclusions(lines, model, pageIndex, { includeMarginalia: true }));
-	return getReadingExclusions(lines, model, pageIndex).filter(rect => !always.has(rect));
+export function getReadingMarginalia(lines, model, pageIndex, image = null) {
+	const headerRule = image && findRunningHeadRule(compactReadingImage(image), lines);
+	const always = new Set(getReadingExclusions(lines, model, pageIndex, { includeMarginalia: true, headerRule }));
+	const references = getReadingExclusions(lines, model, pageIndex, { headerRule }).filter(rect => !always.has(rect));
+	return [...references, ...getRasterMarginalia(image, lines)];
 }
 
-export function buildReadingProfiles(pages) {
+export function readingPageKind(lines, bounds) {
+	if (!bounds) return null;
+	if (detectReadingColumns(lines, bounds)) return 'columns';
+	if (!lines.length) return 'scan';
+	const retained = lines.filter(line => !line.sideCandidate && !line.vertical && line.rect[1] >= bounds[1] - .005);
+	const prose = retained.filter(line => line.text.length > 30 && line.rect[2] - line.rect[0] > .28);
+	if (prose.length < 5) return retained.length >= 10 ? 'short-lines' : 'sparse';
+	const first = prose.reduce((a, b) => a.rect[1] <= b.rect[1] ? a : b);
+	const height = first.rect[3] - first.rect[1];
+	if (first.rect[1] > .24 || retained.some(line => line.text.length > 3 && line.rect[3] + height < first.rect[1]
+			&& line.rect[3] - line.rect[1] >= height * 1.18)) return 'opening';
+	return 'prose';
+}
+
+function parityProfile(pages) {
 	let profiles = [null, null];
 	for (let parity = 0; parity < 2; parity++) {
 		let bounds = pages.filter(page => page.index % 2 === parity && page.bounds).map(page => page.bounds);
@@ -522,7 +709,24 @@ export function buildReadingProfiles(pages) {
 	return { profiles, width: Math.max(0, ...widths) };
 }
 
-export function resolveReadingBounds(actual, index, profiles) {
+export function buildReadingProfiles(pages) {
+	const groups = new Map();
+	const measured = pages.filter(page => page.bounds);
+	for (const kind of new Set(measured.map(page => page.kind).filter(Boolean))) {
+		const members = measured.filter(page => page.kind === kind);
+		if (members.length < 2) continue;
+		const widths = members.map(({ bounds }) => bounds[2] - bounds[0]).sort((a, b) => a - b);
+		groups.set(kind, { ...parityProfile(members), width: widths[Math.floor((widths.length - 1) / 2)] });
+	}
+	const ordinary = measured.filter(page => !page.kind || page.kind === 'prose');
+	return { ...parityProfile(ordinary.length ? ordinary : measured), groups };
+}
+
+export function resolveReadingBounds(actual, index, profiles, kind) {
+	if (actual && kind && profiles.groups) {
+		profiles = profiles.groups.get(kind);
+		if (!profiles) return actual;
+	}
 	let profile = profiles.profiles[index % 2] || actual;
 	if (!actual || !profile) return actual || profile || [0, 0, 1, 1];
 	// Keep a stable reading width, but measure each newly visited page once so

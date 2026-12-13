@@ -107,6 +107,10 @@ async function run() {
     ok(!appearance.querySelector('h3'), 'Crop settings use native rows instead of a separate bold heading');
     select(appearance, 'fit', 'page'); select(appearance, 'mode', 'automatic'); closeAppearance();
     await wait(() => viewer.getPageView(0).div.style.clipPath.includes('inset('), 'automatic whole-page crop');
+    ok(viewer.viewer.getAttribute('data-motero-analysis-worker') === 'true',
+      'Raster analysis runs on the dedicated worker');
+    await wait(() => viewer.viewer.getAttribute('data-motero-profile') === 'ready', 'deferred document profile');
+    ok(true, 'Global crop profiles refine the visible frame after first display');
     ok(!/^inset\(0px 0px 0px 0px\)$/.test(viewer.getPageView(0).div.style.clipPath), 'Automatic whole-page crop hides white margins');
     ok(!doc.querySelector('[role=alert]'), 'Whole-page fitting has no permission error');
     const modeButtons = (await openAppearance()).querySelectorAll('[data-motero-choice=mode] button');
@@ -151,6 +155,7 @@ async function run() {
     ok(Number(win.getComputedStyle(toggle(0)).opacity) === 0, 'Unbookmarked toggle is invisible without hover or focus');
     toggle(0).click(); await wait(() => bookmarks().length === 1, 'create bookmark');
     ok(bookmarks()[0].type === 'note' && bookmarks()[0].color === '#000000', 'Bookmark is a native Motero-compatible black note');
+    ok(bookmarks()[0].tags.some(tag => tag.name === 'Bookmark'), 'New Desktop bookmark uses the Android-compatible canonical tag');
     const markID = bookmarks()[0].id, storedPosition = JSON.stringify(bookmarks()[0].position);
     await wait(() => attachment.getAnnotations().some(a => a.key === markID), 'persist native bookmark');
     ok(true, 'Bookmark is persisted in the Zotero database');
@@ -167,7 +172,7 @@ async function run() {
     ok(Number(win.getComputedStyle(toggle(0)).opacity) === 0, 'Leaving the crop corner hides the bookmark control again');
     ok(parseFloat(corner(0).style.top) > 4 && parseFloat(corner(0).style.right) > 4, 'Flag is pinned inside the cropped upper-right corner');
     const originalNote = Components.utils.cloneInto({ type: 'note', color: '#000000',
-      comment: 'Ordinary black note', pageLabel: '1', sortIndex: '00000|000000|00100',
+      comment: 'Ordinary black note', tags: [{ name: 'Source style tag' }], pageLabel: '1', sortIndex: '00000|000000|00100',
       position: { pageIndex: 0, rects: [[120, 500, 142, 522]] } }, win);
     view._onAddAnnotation(originalNote, false);
     await wait(() => internal._state.annotations.some(a => a.comment === 'Ordinary black note'), 'ordinary note');
@@ -181,6 +186,41 @@ async function run() {
     }, 'native page annotation renderer'));
     const display = Array.from(renderedPage._buildDisplayList(), value => Components.utils.waiveXrays(value));
     ok(display.filter(i => i.kind === 'noteIcon').length === 1, 'Native bookmark sticky-note icon is suppressed; ordinary black note is preserved');
+    const stylesMenu = Zotero.Reader._registeredListeners.find(entry => entry.type === 'createAnnotationContextMenu'
+      && entry.pluginID === 'motero-compliments@optikergerhardt');
+    ok(!!stylesMenu, 'Annotation context menu exposes style operations');
+    const sourceStyle = internal._state.annotations.find(a => a.comment === 'Ordinary black note');
+    view._onAddAnnotation(Components.utils.cloneInto({
+      type: 'note', color: '#ffd400', comment: 'Style target', tags: [{ name: 'Existing target tag' }], pageLabel: '1',
+      sortIndex: '00000|000001|00100', position: { pageIndex: 0, rects: [[150, 505, 172, 527]] }
+    }, win), false);
+    const styleTarget = await wait(() => internal._state.annotations.find(a => a.comment === 'Style target'), 'style target');
+    const oldTarget = JSON.stringify(styleTarget.position);
+    internal.setSelectedAnnotations(Components.utils.cloneInto([sourceStyle.id], reader._iframeWindow));
+    await wait(() => internal._state.selectedAnnotationIDs.includes(sourceStyle.id), 'source annotation selection');
+    const copy = new win.KeyboardEvent('keydown', Components.utils.cloneInto({
+      key: 'c', ctrlKey: true, bubbles: true, cancelable: true
+    }, win));
+    win.document.body.dispatchEvent(copy);
+    const styleActions = [];
+    stylesMenu.handler({ reader, doc, params: { ids: [styleTarget.id] }, append: item => styleActions.push(item) });
+    const pasteStyle = styleActions.find(item => item.label === 'Paste annotation color and tags');
+    ok(!!pasteStyle, 'Copying a selected annotation makes its style available for pasting');
+    pasteStyle.onCommand();
+    const pasted = await wait(() => {
+      const current = internal._state.annotations.find(a => a.id === styleTarget.id);
+      return current?.color === '#000000' && current;
+    }, 'annotation color applied');
+    ok(pasted.comment === 'Style target' && pasted.type === 'note' && JSON.stringify(pasted.position) === oldTarget,
+      'Pasting style preserves the original annotation type, text and PDF coordinates');
+    ok(pasted.tags.some(tag => tag.name === 'Source style tag') && pasted.tags.some(tag => tag.name === 'Existing target tag'),
+      'Pasting annotation style adds source tags and keeps existing tags');
+    const storedStyle = await wait(() => {
+      const item = Zotero.Items.getByLibraryAndKey(attachment.libraryID, styleTarget.id);
+      return item?.annotationColor === '#000000' && item.getTags().some(tag => tag.tag === 'Source style tag');
+    }, 'annotation style persistence');
+    ok(storedStyle, 'Copied style persists through Zotero’s annotation database');
+    internal._annotationManager.deleteAnnotations(Components.utils.cloneInto([styleTarget.id], reader._iframeWindow));
     internal.toggleSidebar(true); tab.click();
     const panel = doc.getElementById('moteroBookmarksView');
     ok(tab.getAttribute('aria-selected') === 'true' && doc.body.classList.contains('motero-bookmarks-open'), 'Bookmark list opens as a native sidebar tab');
@@ -246,7 +286,7 @@ async function run() {
     const pref = `extensions.moteroCompliments.crop.${attachment.libraryID}.${attachment.key}`;
     const saved = JSON.parse(Zotero.Prefs.get(pref, true));
     ok(saved.mode === 'manual' && Math.abs(saved.crops.odd[0] - .13) < .00001 && !saved.crops.even, 'Manual odd-page crop persists exactly per attachment');
-    await wait(() => parseFloat(corner(0).style.right) > 10, 'manual corner positioning');
+    await wait(() => parseFloat(corner(0)?.style.right) > 10, 'manual corner positioning');
     const savedManual = Zotero.Prefs.get(pref, true);
     doc.getElementById('zoomAuto').click();
     await wait(() => viewer.currentScaleValue === 'page-width', 'Reset Zoom with manual crop');
@@ -265,11 +305,109 @@ async function run() {
     const originalSettings = await openAppearance(); clickText(originalSettings, 'Original view'); closeAppearance();
     await wait(() => !viewer.getPageView(0).div.style.clipPath, 'original view');
     ok(JSON.parse(Zotero.Prefs.get(pref, true)).mode === 'off' && JSON.parse(Zotero.Prefs.get(pref, true)).crops.odd.length === 4, 'Original mode shows full pages without deleting stored frames');
-    tab.click(); clickText(panel, 'Delete'); await wait(() => !bookmarks().length, 'sidebar delete');
-    ok(internal._state.annotations.some(a => a.comment === 'Ordinary black note'), 'Sidebar delete preserves ordinary notes');
+    tab.click(); clickText(panel, 'Remove bookmark'); await wait(() => !bookmarks().length, 'sidebar unmark');
+    ok(internal._state.annotations.some(a => a.comment === 'Ordinary black note'), 'Sidebar unmark preserves ordinary notes');
+    const edited = Components.utils.cloneInto({type:'note',color:'#5fb236',comment:'Edited bookmark from Android',
+      tags:[{name:'Bookmark'},{name:'Research'}],pageLabel:'1',sortIndex:'00000|000000|00100',
+      position:{pageIndex:0,rects:[[122,502,144,524]]}},win);
+    view._onAddAnnotation(edited,false);
+    const editedID = await wait(() => internal._state.annotations.find(a => a.comment === edited.comment)?.id, 'canonical note');
+    await wait(() => attachment.getAnnotations().some(a => a.key === editedID), 'persist canonical note');
+    doc.getElementById('viewMoteroBookmarks').click();
+    const editedCard = await wait(() => doc.querySelector(`[data-motero-bookmark-id="${editedID}"]`),
+      'tag-only bookmark in sidebar: '+JSON.stringify(internal._state.annotations.find(a=>a.id===editedID)?.tags));
+    clickText(editedCard, 'Remove bookmark');
+    await wait(() => {
+      const saved = attachment.getAnnotations().find(a => a.key === editedID);
+      return saved && saved.annotationComment === 'Edited bookmark from Android'
+        && JSON.stringify(saved.getTags().map(t => t.tag)) === '["Research"]';
+    }, 'unmark preserving the edited note and its other tags');
+    ok(true, 'Zotero database retains edited canonical bookmark note after removing the marker');
+    // Exercise the page-corner action, not just the sidebar's single-note
+    // action. Imported duplicates may mix disposable and edited bookmarks.
+    await wait(() => toggle(0)?.getAttribute('aria-pressed') === 'false', 'corner unmarked after sidebar removal');
+    toggle(0).click();
+    const generatedID = await wait(() => bookmarks().find(a => a.position.pageIndex === 0)?.id,
+      'generated corner bookmark for mixed duplicates');
+    await wait(() => attachment.getAnnotations().some(a => a.key === generatedID), 'persist generated duplicate');
+    const duplicateFixtures = [
+      { comment: 'Keep my canonical duplicate', tags: [{name:'Bookmark'},{name:'Research'}],
+        color:'#2ea8e5', sortIndex:'00000|000000|00200', rects:[[150,470,172,492]] },
+      { comment: 'Lesezeichen · Keep my edited legacy duplicate', tags: [{name:'Research'}],
+        color:'#ff6666', sortIndex:'00000|000000|00300', rects:[[180,440,202,462]] }
+    ];
+    const duplicates = [];
+    for (const fixture of duplicateFixtures) {
+      view._onAddAnnotation(Components.utils.cloneInto({
+        type:'note', color:fixture.color, comment:fixture.comment, tags:fixture.tags,
+        pageLabel:'1', sortIndex:fixture.sortIndex, position:{pageIndex:0,rects:fixture.rects}
+      },win), false);
+      const id = await wait(() => internal._state.annotations.find(a => a.comment === fixture.comment)?.id,
+        'mixed duplicate created: '+fixture.comment);
+      const record = await wait(() => attachment.getAnnotations().find(a => a.key === id),
+        'mixed duplicate persisted: '+id);
+      // Capture the real persisted fields, not just the proposed fixture.
+      duplicates.push({id, comment:fixture.comment.replace(/^Lesezeichen · /,''),
+        color:record.annotationColor, position:record.annotationPosition,
+        pageLabel:record.annotationPageLabel, sortIndex:record.annotationSortIndex});
+    }
+    await wait(() => toggle(0)?.getAttribute('aria-pressed') === 'true'
+      && duplicates.every(x => doc.querySelector('[data-motero-bookmark-id="'+x.id+'"]')),
+      'both edited duplicates visible as bookmarks');
+    toggle(0).click();
+    await wait(() => {
+      const records = attachment.getAnnotations();
+      return !records.some(a => a.key === generatedID) && duplicates.every(x => {
+        const saved = records.find(a => a.key === x.id);
+        return saved && saved.annotationComment === x.comment
+          && JSON.stringify(saved.getTags().map(t => t.tag)) === '["Research"]'
+          && saved.annotationColor === x.color && saved.annotationPosition === x.position
+          && saved.annotationPageLabel === x.pageLabel && saved.annotationSortIndex === x.sortIndex;
+      });
+    }, 'corner removes only generated duplicate and preserves both edited notes, tags and geometry');
+    await wait(() => toggle(0)?.getAttribute('aria-pressed') === 'false'
+      && duplicates.every(x => !doc.querySelector('[data-motero-bookmark-id="'+x.id+'"]')),
+      'mixed duplicate flags and sidebar cards removed');
+    ok(true, 'One corner action preserves persisted canonical and legacy edited notes while deleting only a generated bookmark');
+
     toggle(0).click(); toggle(0).click(); toggle(0).click();
     await wait(() => bookmarks().length === 1, 'rapid toggles'); await Zotero.Promise.delay(300);
     ok(bookmarks().length === 1, 'Rapid bookmark clicks serialize');
+    viewer.spreadMode = 1;
+    viewer.scrollMode = 1;
+    viewer.pagesRotation = 90;
+    reader.navigate({ pageIndex: 1 });
+    await wait(() => viewer.getPageView(1)?.pdfPage && toggle(1), 'Original bookmark in horizontal spread');
+    viewer.pagesRotation = 0;
+    viewer.scrollMode = 0;
+    viewer.spreadMode = 0;
+    reader.navigate({ pageIndex: 0 });
+    await wait(() => viewer.currentPageNumber === 1 && toggle(0), 'return in Original');
+    doc.getElementById('zoomAuto').click();
+    ok(!viewer.getPageView(0).div.style.clipPath, 'Original remains uncropped during spread, rotation and native zoom');
+    const oldCorner = corner(0);
+    await addon.disable();
+    await wait(() => !doc.getElementById('viewMoteroBookmarks') && !corner(0), 'Original teardown removes overlay');
+    ok(!oldCorner.isConnected, 'Original disable removes the reader-owned bookmark overlay');
+    await addon.enable();
+    await wait(() => doc.getElementById('viewMoteroBookmarks') && toggle(0), 'Original re-enable creates new overlay');
+    toggle(0).click();
+    await wait(() => !bookmarks().length, 'fresh Original bookmark can be toggled');
+    toggle(0).click();
+    await wait(() => bookmarks().length === 1, 'fresh Original bookmark can be recreated');
+    ok(corner(0) !== oldCorner, 'Re-enable installs an active bookmark overlay in Original');
+    const other = await Zotero.Reader.open(attachment.id, { pageIndex: 1 }, { allowDuplicate: true });
+    await other._initPromise;
+    const otherView = await wait(() => {
+      const candidate = other._internalReader?._primaryView?._iframeWindow;
+      return candidate?.document.querySelector('.motero-page-corner') && candidate;
+    }, 'second Original reader');
+    ok(otherView.document !== win.document && corner(0)?.isConnected,
+      'Two Original readers own separate bookmark overlays');
+    other.close();
+    Zotero.getMainWindow().Zotero_Tabs.select(reader.tabID);
+    internal.toggleSidebar(true);
+    await wait(() => corner(0)?.isConnected && doc.getElementById('viewMoteroBookmarks'), 'first reader survives second-reader close');
     // Optional native screenshot of the synthetic fixture, never personal PDFs.
     const screenshotSettings = await openAppearance();
     select(screenshotSettings, 'mode', 'manual'); closeAppearance();
@@ -299,8 +437,181 @@ async function run() {
     await wait(() => viewer.getPageView(0).div.style.clipPath.includes('inset('), 'restore saved crop');
     ok(doc.querySelectorAll('#viewMoteroBookmarks').length === 1, 'Re-enable adopts open readers without duplicate tabs');
     ok(JSON.parse(Zotero.Prefs.get(pref, true)).crops.odd.length === 4, 'Saved manual crops survive plugin restart');
+    doc.getElementById('viewOutline').click();
+    const outlineButton = await wait(() => {
+      const button = doc.querySelector('.motero-outline-tool');
+      return button && doc.defaultView.getComputedStyle(button).display !== 'none' && button;
+    }, 'outline generator on native Outline tab');
+    outlineButton.click();
+    const outlineDialog = await wait(() => doc.querySelector('[data-motero-outline-editor][open]'), 'outline dialog');
+    outlineDialog.querySelector('[name=outline-title]').value = 'Synthetic chapter';
+    clickText(outlineDialog, 'Add entry');
+    ok(outlineDialog.querySelectorAll('.motero-outline-preview li').length === 1,
+      'Outline tool creates a previewable manual entry');
+    const filters = outlineDialog.querySelectorAll('fieldset')[1];
+    filters.querySelector('select').value = 'bookmark';
+    const [, filterColor, , filterLevel] = filters.querySelectorAll('input');
+    filterColor.value = '#000000';
+    filterLevel.value = '2';
+    clickText(outlineDialog, 'Add matching annotations');
+    ok(outlineDialog.querySelectorAll('.motero-outline-preview li').length === 2,
+      'Native outline editor adds just the matching bookmark annotation');
+    const preview = outlineDialog.querySelector('.motero-outline-preview');
+    ok(parseInt(preview.lastElementChild.style.marginInlineStart) === 12, 'Annotation rule sets preview hierarchy level');
+    clickText(outlineDialog, 'Find headings in PDF');
+    await wait(() => [...preview.querySelectorAll('input')].some(input => input.value === 'Synthetic section heading'),
+      'text heading scanned from the PDF');
+    ok(true, 'The outline editor finds a synthetic heading from real PDF text');
+    clickText(outlineDialog, 'Close');
+    const exportScope = { Zotero, Services, Components, IOUtils, setTimeout };
+    Services.scriptloader.loadSubScriptWithOptions(addon.getResourceURI().spec + 'motero.js',
+      { target: exportScope, allowUnsafeURL: true, ignoreCache: true });
+    const output = TEST_ROOT + '/outlined-copy.pdf';
+    const outlineData = [{ title: 'Synthetic chapter', pageIndex: 0, level: 1, x: 71, y: 629 },
+      { title: 'Synthetic subsection', pageIndex: 1, level: 2 }];
+    await exportScope.Motero.writeOutlineCopy(addon.getResourceURI().spec, file, output, outlineData);
+    const exported = await IOUtils.read(output);
+    const pdfLib = Components.utils.waiveXrays(win.pdfjsLib);
+    const loader = Components.utils.waiveXrays(pdfLib.getDocument(Components.utils.cloneInto({ data: exported }, win)));
+    try {
+      const document = Components.utils.waiveXrays(await loader.promise);
+      const entries = await document.getOutline();
+      const [chapter] = entries;
+      ok(entries.length === 1 && chapter.title === 'Synthetic chapter'
+        && chapter.items[0]?.title === 'Synthetic subsection', 'PDF.js reads the exported outline hierarchy');
+      ok(await document.getPageIndex(chapter.dest[0]) === 0 && chapter.dest[2] === 71 && chapter.dest[3] === 629,
+        'Exported outline destination preserves PDF page and coordinates');
+    }
+    finally { await loader.destroy(); }
+    let overwriteRejected = false;
+    try { await exportScope.Motero.writeOutlineCopy(addon.getResourceURI().spec, file, output, outlineData); }
+    catch { overwriteRejected = true; }
+    ok(overwriteRejected, 'Outline export cannot overwrite an existing file');
     const after = await IOUtils.read(file);
+    await checkMarkdownCopy({ reader, attachment, win, view, internal, doc, wait, ok, clickText });
     ok(before.length === after.length && before.every((v, i) => v === after[i]), 'PDF bytes are unchanged');
+
+    // Exercise the new save control with an existing embedded outline and a
+    // database-only annotation in a synthetic attachment.
+    const outlined = await Zotero.Attachments.importFromFile({ file: output });
+    const outlinedPath = await outlined.getFilePathAsync();
+    const previousModificationTime = Date.now() - 10000;
+    await IOUtils.setModificationTime(outlinedPath, previousModificationTime);
+    outlined.attachmentSyncedModificationTime = (await IOUtils.stat(outlinedPath)).lastModified;
+    outlined.attachmentSyncedHash = await Zotero.Utilities.Internal.md5Async(outlinedPath);
+    outlined.attachmentSyncState = 'in_sync';
+    await outlined.saveTx({ skipAll: true });
+    const liveReader = await Zotero.Reader.open(outlined.id, { pageIndex: 2 });
+    await liveReader._initPromise;
+    const liveInternal = liveReader._internalReader, liveDoc = liveReader._iframeWindow.document;
+    const liveView = await wait(() => liveInternal._primaryView?._iframeWindow?.PDFViewerApplication?.pdfDocument
+      && liveInternal._primaryView, 'open the existing outlined attachment');
+    liveView._onAddAnnotation(Components.utils.cloneInto({ type: 'note', color: '#ffd400',
+      comment: 'Synthetic note saved in Zotero', tags: [{ name: 'Keep this tag' }], pageLabel: '3',
+      sortIndex: '00002|000000|00100', position: { pageIndex: 2, rects: [[120, 500, 142, 522]] }
+    }, liveView._iframeWindow), false);
+    const nativeNote = await wait(() => outlined.getAnnotations().find(item =>
+      item.annotationComment === 'Synthetic note saved in Zotero' && item.getTags().some(tag => tag.tag === 'Keep this tag')),
+      'database-only annotation with tag');
+    const noteState = item => JSON.stringify([item.id, item.key, item.parentID, item.annotationComment,
+      item.annotationColor, item.annotationPosition, item.getTags()]);
+    const savedNote = noteState(nativeNote);
+    liveInternal.toggleSidebar(true);
+    const liveOutlineTab = await wait(() => liveDoc.getElementById('viewOutline'), 'outlined attachment sidebar');
+    liveOutlineTab.click();
+    await wait(() => liveInternal._state.outline?.some(entry => entry.title === 'Synthetic chapter'), 'existing cached outline');
+
+    const openLiveOutlineEditor = async (title) => {
+      const tool = await wait(() => liveDoc.querySelector('.motero-outline-tool'), 'existing attachment outline tool');
+      tool.click();
+      const editor = await wait(() => liveDoc.querySelector('[data-motero-outline-editor][open]'), 'existing attachment editor');
+      editor.querySelector('[name=outline-title]').value = title;
+      editor.querySelector('input[type=number]').value = '6';
+      clickText(editor, 'Add entry');
+      const save = await wait(() => Array.from(editor.querySelectorAll('button')).find(button =>
+        button.textContent === 'Save to this PDF'), 'existing PDF save control');
+      return { editor, save };
+    };
+    const liveSave = await openLiveOutlineEditor('Synthetic in-place chapter');
+    await wait(() => !liveSave.save.disabled, 'the source PDF is ready to save');
+    const importButton = Array.from(liveSave.editor.querySelectorAll('button')).find(button =>
+      button.textContent === 'Import outline from JSON…');
+    ok(importButton && !importButton.disabled, 'The native outline editor offers JSON import');
+    const jsonFile = liveSave.editor.querySelector('input[type=file]');
+    const readerWindow = liveDoc.defaultView;
+    const chooseOutlineJSON = entries => {
+      const transfer = new readerWindow.DataTransfer();
+      const parts = Components.utils.cloneInto([JSON.stringify(entries)], readerWindow);
+      transfer.items.add(new readerWindow.File(parts, 'outline.json'));
+      jsonFile.files = transfer.files;
+      jsonFile.dispatchEvent(new readerWindow.Event('change'));
+    };
+    const originalDigest = await IOUtils.computeHexDigest(outlinedPath, 'sha256');
+    const livePreview = liveSave.editor.querySelector('.motero-outline-preview');
+    const invalidPage = liveView._iframeWindow.PDFViewerApplication.pdfViewer.pagesCount + 1;
+    chooseOutlineJSON([
+      { title: 'Applies only if the whole list is valid', page: 4 },
+      { title: 'Bad page', page: invalidPage }
+    ]);
+    await wait(() => liveSave.editor.querySelector('[role=status]').textContent.includes('entry 2'), 'invalid imported entry is identified');
+    ok(livePreview.children.length === 1, 'A rejected JSON import keeps the previous preview intact');
+    chooseOutlineJSON([
+      { title: 'Imported overview', page: 4, level: 1 },
+      { title: 'Imported detail', page: 5, level: 2 }
+    ]);
+    await wait(() => livePreview.children.length === 3 && !liveSave.save.disabled, 'imported outline is ready in the preview');
+    ok(livePreview.lastElementChild.style.marginInlineStart === '12px'
+      && livePreview.lastElementChild.querySelector('input').value === 'Imported detail'
+      && originalDigest === await IOUtils.computeHexDigest(outlinedPath, 'sha256'),
+      'Import appends the hierarchy to the preview and leaves the PDF intact until saving');
+    liveSave.save.click();
+    const newChapter = await wait(() => liveInternal._state.outline?.find(entry => entry.title === 'Synthetic in-place chapter'),
+      'new chapter in the already-open native outline');
+    await wait(() => !liveSave.editor.open, 'finish saving the existing attachment');
+    ok(newChapter.location?.position?.pageIndex === 5 && liveOutlineTab.getAttribute('aria-selected') === 'true',
+      'The open native outline refreshes in place with the right destination');
+    ok(liveInternal._state.outline.some(entry => entry.title === 'Synthetic chapter'
+      && entry.items[0]?.title === 'Synthetic subsection'), 'In-place saving preserves the previous outline hierarchy');
+    const livePDF = Components.utils.waiveXrays(liveInternal._primaryView._iframeWindow.PDFViewerApplication.pdfDocument);
+    const storedOutline = await livePDF.getOutline();
+    const storedChapter = storedOutline.find(entry => entry.title === 'Synthetic in-place chapter');
+    ok(storedChapter && await livePDF.getPageIndex(storedChapter.dest[0]) === 5,
+      'The new outline entry is embedded in the current PDF');
+    const imported = storedOutline.find(entry => entry.title === 'Imported overview');
+    ok(imported && await livePDF.getPageIndex(imported.dest[0]) === 3
+      && imported.items[0]?.title === 'Imported detail' && await livePDF.getPageIndex(imported.items[0].dest[0]) === 4,
+      'The imported JSON hierarchy is embedded in the same PDF with the selected destinations');
+    ok(liveReader._item.id === outlined.id && await outlined.getFilePathAsync() === outlinedPath && livePDF.numPages === viewer.pagesCount,
+      'In-place saving retains the attachment ID, path and PDF pages');
+    const retained = outlined.getAnnotations().find(item => item.key === nativeNote.key);
+    ok(retained && noteState(retained) === savedNote && liveInternal._state.annotations.some(item => item.id === nativeNote.key),
+      'The same Zotero note, text, color, position and tags remain in the open attachment');
+    const storage = Zotero.Sync.Storage.Local;
+    await storage.checkForUpdatedFiles(outlined.libraryID, [outlined.id]);
+    ok(outlined.attachmentSyncState === storage.SYNC_STATE_TO_UPLOAD,
+      'Zotero local file sync detects the updated PDF');
+
+    const stale = await openLiveOutlineEditor('Synthetic stale edit');
+    await wait(() => !stale.save.disabled, 'capture the source before an external edit');
+    const newerFile = TEST_ROOT + '/newer-outlined.pdf';
+    await exportScope.Motero.writeOutlineCopy(addon.getResourceURI().spec, outlinedPath, newerFile,
+      [{ title: 'Synthetic external revision', pageIndex: 0, level: 1 }]);
+    await IOUtils.write(outlinedPath, await IOUtils.read(newerFile), { tmpPath: outlinedPath + '.test-replace' });
+    const newerDigest = await IOUtils.computeHexDigest(outlinedPath, 'sha256');
+    stale.save.click();
+    await wait(() => stale.editor.querySelector('[role=status]').textContent.includes('The PDF changed'), 'stale PDF is rejected');
+    ok(stale.editor.open && newerDigest === await IOUtils.computeHexDigest(outlinedPath, 'sha256'),
+      'A stale outline edit preserves the newer PDF on disk');
+    clickText(stale.editor, 'Close');
+    await wait(() => !stale.editor.isConnected, 'remove the closed editor');
+
+    liveInternal.setReadOnly(true);
+    const readOnly = await openLiveOutlineEditor('Synthetic read-only edit');
+    const copyButton = Array.from(readOnly.editor.querySelectorAll('button')).find(button => button.textContent === 'Save PDF copy…');
+    ok(readOnly.save.disabled && copyButton && !copyButton.disabled, 'Read-only readers can export a copy');
+    clickText(readOnly.editor, 'Close');
+    await liveReader.close();
+
     ok(!doc.querySelector('[role=alert]'), 'No permission error occurs during the complete reader workflow');
     report = { ok: true, version: addon.version, zotero: Zotero.version, checks };
   }
@@ -316,4 +627,86 @@ async function run() {
       listeners: Zotero.Reader._registeredListeners.map(x => ({ type: x.type, pluginID: x.pluginID })) };
   }
   await IOUtils.writeUTF8(TEST_ROOT + '/result.json', JSON.stringify(report, null, 2));
+}
+
+async function checkMarkdownCopy({ reader, attachment, win, view, internal, doc, wait, ok, clickText }) {
+  const book = new Zotero.Item('book');
+  book.setField('title', 'The book');
+  book.setField('extra', 'Citation Key: author2025');
+  book.setCreators([{ firstName: 'Ada', lastName: 'Author', creatorType: 'author' }]);
+  await book.saveTx();
+  attachment.parentID = book.id;
+  await attachment.saveTx();
+  const preferences = Zotero.Utilities.Internal.openPreferences('zotero-prefpane-cite');
+  const settingsButton = await wait(() => preferences.document.querySelector('#motero-copy-settings button'),
+    'Motero settings in Cite', 6000);
+  settingsButton.click();
+  const dialog = await wait(() => preferences.document.getElementById('motero-copy-dialog'), 'copy editor', 3000);
+  const [colors, quotation] = dialog.querySelectorAll('select');
+  const change = node => node.dispatchEvent(new preferences.Event('change'));
+  const template = dialog.querySelector('textarea');
+  const preview = dialog.querySelector('[aria-live]');
+  dialog.querySelector('input').click();
+  quotation.value = 'en';
+  change(quotation);
+  ok(preview.textContent.startsWith('“The art of reading” — [Müller]('), 'Quotation preview updates live');
+  colors.value = '#aaaaaa';
+  change(colors);
+  ok(preview.textContent.startsWith('[The art of reading](zotero://open-pdf/'), 'Gray uses only the linked text');
+  colors.value = '#5fb236';
+  change(colors);
+  template.value = '{{unknown}}';
+  template.dispatchEvent(new preferences.Event('input'));
+  ok(template.getAttribute('aria-invalid') === 'true' && colors.disabled, 'An unknown variable cannot be saved');
+  template.value = '{{quote}} — [{{author}}]({{itemLink}}) {{citationKey}}';
+  template.dispatchEvent(new preferences.Event('input'));
+  clickText(dialog, 'Save');
+  await wait(() => !dialog.isConnected, 'copy settings saved', 3000);
+  settingsButton.click();
+  const reopened = preferences.document.getElementById('motero-copy-dialog');
+  ok(reopened.querySelector('input').checked && reopened.querySelectorAll('select')[1].value === 'en',
+    'Global preferences persist after reopening the editor');
+  clickText(reopened, 'Cancel');
+  preferences.close();
+  await wait(() => preferences.closed, 'preferences closed');
+
+  const clipboard = () => Zotero.Utilities.Internal.getClipboard('text/plain');
+  const copiedIDs = [];
+  for (const [color, frame] of [['#aaaaaa', win], ['#5fb236', reader._iframeWindow]]) {
+    const text = 'Section ' + color;
+    view._onAddAnnotation(Components.utils.cloneInto({
+      type: 'highlight', color, text, comment: 'Private note', pageLabel: 'i',
+      sortIndex: '00000|000000|00101', position: { pageIndex: 0, rects: [[120, 420, 222, 439]] }
+    }, win), false);
+    const highlight = await wait(() => internal._state.annotations.find(a => a.text === text), 'new highlight');
+    copiedIDs.push(highlight.id);
+    internal.setSelectedAnnotations(Components.utils.cloneInto([highlight.id], reader._iframeWindow),
+      false, new reader._iframeWindow.MouseEvent('click'));
+    await wait(() => internal._state.selectedAnnotationIDs.includes(highlight.id), 'highlight selection');
+    frame.focus();
+    frame.document.body.focus();
+    const input = Components.utils.unwaiveXrays(frame).windowUtils.setHandlingUserInput(true);
+    try { frame.document.execCommand('copy'); }
+    finally { input.destruct(); }
+    const expected = color === '#aaaaaa'
+      ? '[' + text + '](zotero://open-pdf/library/items/' + attachment.key + '?page=1&annotation=' + highlight.id + ')'
+      : '“' + text + '” — [Author](zotero://select/library/items/' + book.key + ') author2025';
+    ok(clipboard() === expected, 'Native copy uses the saved template for ' + color);
+  }
+  internal._annotationManager.deleteAnnotations(Components.utils.cloneInto(copiedIDs, reader._iframeWindow));
+  internal._updateState(Components.utils.cloneInto({ sidebarOpen: true, sidebarView: 'outline', outline: [
+    { title: 'Chapter', expanded: true, items: [
+      { title: 'Chapter', location: { position: { pageIndex: 2, rects: [[0, 0, 0, 0]] } } }
+    ] }
+  ] }, reader._iframeWindow));
+  const title = await wait(() => doc.querySelector('.outline-view .children .title'), 'nested outline row', 5000);
+  title.dispatchEvent(new reader._iframeWindow.MouseEvent('contextmenu',
+    Components.utils.cloneInto({ bubbles: true, cancelable: true }, reader._iframeWindow)));
+  const copyHeading = await wait(() => reader._popupset.querySelector('menuitem[label="Copy heading as Markdown link"]'),
+    'heading copy menu', 3000);
+  await wait(() => copyHeading.parentElement?.state === 'open', 'menu open', 3000);
+  copyHeading.parentElement.activateItem(copyHeading);
+  await wait(() => clipboard()?.startsWith('[Chapter]'), 'menu command writes a heading link', 3000);
+  ok(clipboard() === '[Chapter](zotero://open-pdf/library/items/' + attachment.key + '?page=3)',
+    'The native outline menu copies the clicked nested heading and its physical page');
 }
