@@ -22,12 +22,25 @@ for (const dir of ['src', 'addon', 'scripts', 'test', 'docs']) {
 for (const file of ['package.json', 'package-lock.json', 'README.md', 'CHANGELOG.md', 'COPYING', 'LICENSE', 'NOTICE.md']) {
   await cp(file, `dist/addon/source/${file}`);
 }
+const geometryWorker = await build({
+  entryPoints: ['src/geometry-worker.mjs'], bundle: true, write: false,
+  format: 'iife', target: 'firefox115', legalComments: 'inline'
+});
 await build({ entryPoints: ['src/plugin.mjs'], outfile: 'dist/addon/motero.js',
   bundle: true, format: 'iife', globalName: 'Motero', target: 'firefox115',
+  define: { MOTERO_WORKER_SOURCE: JSON.stringify(geometryWorker.outputFiles[0].text) },
   legalComments: 'inline', sourcemap: false });
 await build({ entryPoints: ['src/content-analysis.mjs'], outfile: 'dist/addon/analysis.js',
   bundle: true, format: 'iife', globalName: 'MoteroPageAnalysis', target: 'firefox115',
   legalComments: 'inline' });
+// Load the PDF writer on demand when saving an outline.
+await build({ entryPoints: ['src/outline-pdf.mjs'], outfile: 'dist/addon/outline-pdf.js',
+  bundle: true, format: 'iife', globalName: 'MoteroOutlinePDF', target: 'firefox115',
+  legalComments: 'eof', minify: true });
+for (const [dependency, license] of [['pdf-lib', 'LICENSE.md'], ['@pdf-lib/standard-fonts', 'LICENSE.md'],
+  ['@pdf-lib/upng', 'LICENSE'], ['pako', 'LICENSE'], ['tslib', 'LICENSE.txt']]) {
+  await cp(`node_modules/${dependency}/${license}`, `dist/addon/licenses/${dependency.split('/').at(-1)}-${license}`);
+}
 const out = `dist/motero-compliments-${manifest.version}.xpi`;
 // Recreate the archive: deleted source files must not survive a rebuild.
 execFileSync('python3', ['-c', `import pathlib,zipfile
