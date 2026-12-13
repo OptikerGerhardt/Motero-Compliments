@@ -335,6 +335,7 @@ async function run() {
     ok(doc.querySelectorAll('#viewMoteroBookmarks').length === 1, 'Re-enable adopts open readers without duplicate tabs');
     ok(JSON.parse(Zotero.Prefs.get(pref, true)).crops.odd.length === 4, 'Saved manual crops survive plugin restart');
     const after = await IOUtils.read(file);
+    await checkMarkdownCopy({ reader, attachment, win, view, internal, doc, wait, ok, clickText });
     ok(before.length === after.length && before.every((v, i) => v === after[i]), 'PDF bytes are unchanged');
     ok(!doc.querySelector('[role=alert]'), 'No permission error occurs during the complete reader workflow');
     report = { ok: true, version: addon.version, zotero: Zotero.version, checks };
@@ -351,4 +352,86 @@ async function run() {
       listeners: Zotero.Reader._registeredListeners.map(x => ({ type: x.type, pluginID: x.pluginID })) };
   }
   await IOUtils.writeUTF8(TEST_ROOT + '/result.json', JSON.stringify(report, null, 2));
+}
+
+async function checkMarkdownCopy({ reader, attachment, win, view, internal, doc, wait, ok, clickText }) {
+  const book = new Zotero.Item('book');
+  book.setField('title', 'The book');
+  book.setField('extra', 'Citation Key: author2025');
+  book.setCreators([{ firstName: 'Ada', lastName: 'Author', creatorType: 'author' }]);
+  await book.saveTx();
+  attachment.parentID = book.id;
+  await attachment.saveTx();
+  const preferences = Zotero.Utilities.Internal.openPreferences('zotero-prefpane-cite');
+  const settingsButton = await wait(() => preferences.document.querySelector('#motero-copy-settings button'),
+    'Motero settings in Cite', 6000);
+  settingsButton.click();
+  const dialog = await wait(() => preferences.document.getElementById('motero-copy-dialog'), 'copy editor', 3000);
+  const [colors, quotation] = dialog.querySelectorAll('select');
+  const change = node => node.dispatchEvent(new preferences.Event('change'));
+  const template = dialog.querySelector('textarea');
+  const preview = dialog.querySelector('[aria-live]');
+  dialog.querySelector('input').click();
+  quotation.value = 'en';
+  change(quotation);
+  ok(preview.textContent.startsWith('“The art of reading” — [Müller]('), 'Quotation preview updates live');
+  colors.value = '#aaaaaa';
+  change(colors);
+  ok(preview.textContent.startsWith('[The art of reading](zotero://open-pdf/'), 'Gray uses only the linked text');
+  colors.value = '#5fb236';
+  change(colors);
+  template.value = '{{unknown}}';
+  template.dispatchEvent(new preferences.Event('input'));
+  ok(template.getAttribute('aria-invalid') === 'true' && colors.disabled, 'An unknown variable cannot be saved');
+  template.value = '{{quote}} — [{{author}}]({{itemLink}}) {{citationKey}}';
+  template.dispatchEvent(new preferences.Event('input'));
+  clickText(dialog, 'Save');
+  await wait(() => !dialog.isConnected, 'copy settings saved', 3000);
+  settingsButton.click();
+  const reopened = preferences.document.getElementById('motero-copy-dialog');
+  ok(reopened.querySelector('input').checked && reopened.querySelectorAll('select')[1].value === 'en',
+    'Global preferences persist after reopening the editor');
+  clickText(reopened, 'Cancel');
+  preferences.close();
+  await wait(() => preferences.closed, 'preferences closed');
+
+  const clipboard = () => Zotero.Utilities.Internal.getClipboard('text/plain');
+  const copiedIDs = [];
+  for (const [color, frame] of [['#aaaaaa', win], ['#5fb236', reader._iframeWindow]]) {
+    const text = 'Section ' + color;
+    view._onAddAnnotation(Components.utils.cloneInto({
+      type: 'highlight', color, text, comment: 'Private note', pageLabel: 'i',
+      sortIndex: '00000|000000|00101', position: { pageIndex: 0, rects: [[120, 420, 222, 439]] }
+    }, win), false);
+    const highlight = await wait(() => internal._state.annotations.find(a => a.text === text), 'new highlight');
+    copiedIDs.push(highlight.id);
+    internal.setSelectedAnnotations(Components.utils.cloneInto([highlight.id], reader._iframeWindow),
+      false, new reader._iframeWindow.MouseEvent('click'));
+    await wait(() => internal._state.selectedAnnotationIDs.includes(highlight.id), 'highlight selection');
+    frame.focus();
+    frame.document.body.focus();
+    const input = Components.utils.unwaiveXrays(frame).windowUtils.setHandlingUserInput(true);
+    try { frame.document.execCommand('copy'); }
+    finally { input.destruct(); }
+    const expected = color === '#aaaaaa'
+      ? '[' + text + '](zotero://open-pdf/library/items/' + attachment.key + '?page=1&annotation=' + highlight.id + ')'
+      : '“' + text + '” — [Author](zotero://select/library/items/' + book.key + ') author2025';
+    ok(clipboard() === expected, 'Native copy uses the saved template for ' + color);
+  }
+  internal._annotationManager.deleteAnnotations(Components.utils.cloneInto(copiedIDs, reader._iframeWindow));
+  internal._updateState(Components.utils.cloneInto({ sidebarOpen: true, sidebarView: 'outline', outline: [
+    { title: 'Chapter', expanded: true, items: [
+      { title: 'Chapter', location: { position: { pageIndex: 2, rects: [[0, 0, 0, 0]] } } }
+    ] }
+  ] }, reader._iframeWindow));
+  const title = await wait(() => doc.querySelector('.outline-view .children .title'), 'nested outline row', 5000);
+  title.dispatchEvent(new reader._iframeWindow.MouseEvent('contextmenu',
+    Components.utils.cloneInto({ bubbles: true, cancelable: true }, reader._iframeWindow)));
+  const copyHeading = await wait(() => reader._popupset.querySelector('menuitem[label="Copy heading as Markdown link"]'),
+    'heading copy menu', 3000);
+  await wait(() => copyHeading.parentElement?.state === 'open', 'menu open', 3000);
+  copyHeading.parentElement.activateItem(copyHeading);
+  await wait(() => clipboard()?.startsWith('[Chapter]'), 'menu command writes a heading link', 3000);
+  ok(clipboard() === '[Chapter](zotero://open-pdf/library/items/' + attachment.key + '?page=3)',
+    'The native outline menu copies the clicked nested heading and its physical page');
 }
