@@ -1,3 +1,4 @@
+import { colors } from './colors.mjs';
 import { annotationStyleMenu, attachAnnotationCopy, clearAnnotationStyle } from './annotation-style.mjs';
 import { settings, preferenceKey, pageBookmarks, bookmarkAnnotation, SerialQueue } from './core.mjs';
 import { PDFView } from './pdf.mjs';
@@ -73,12 +74,25 @@ export class ReaderState {
     }
   }
   flagButton(doc, index) {
-    const node = element(doc, 'button', undefined, { type: 'button', title: t('Lesezeichen umschalten', 'Toggle bookmark'),
+    const node = element(doc, 'button', undefined, { type: 'button', title: t('Lesezeichen umschalten · Rechtsklick für Farbe', 'Toggle bookmark · Right-click for color'),
       'aria-label': t('Lesezeichen umschalten', 'Toggle bookmark') });
-    node.append(flagIcon(doc, true));
+    node.append(flagIcon(doc));
     node.addEventListener('click', event => {
       event.preventDefault(); event.stopPropagation();
       this.toggleBookmark(index).catch(error => this.error(error));
+    });
+    node.addEventListener('contextmenu', event => {
+      if (node.disabled || !this.reader._openContextMenu) return;
+      event.stopPropagation();
+      event.preventDefault();
+      const frame = doc.defaultView.frameElement.getBoundingClientRect();
+      const [current] = pageBookmarks(this.annotations(), index);
+      const choices = Object.entries(colors).map(([color, names]) => ({
+        label: t(...names), color, checked: current?.color === color, disabled: false,
+        onCommand: () => this.toggleBookmark(index, color, current?.id).catch(error => this.error(error))
+      }));
+      this.reader._openContextMenu({ x: frame.left + event.clientX, y: frame.top + event.clientY,
+        itemGroups: [choices] });
     });
     // Keep PDF.js/Zotero's annotation and selection gestures off this shortcut.
     node.addEventListener('pointerdown', event => event.stopPropagation());
@@ -92,7 +106,7 @@ export class ReaderState {
     if (this.closed) return;
     this.ui?.updateTabState();
   }
-  toggleBookmark(index) {
+  toggleBookmark(index, color, targetID) {
     return this.queue.run(async () => {
       const entry = this.activeView();
       if (!entry || !this.canEdit()) return;
@@ -100,7 +114,13 @@ export class ReaderState {
       if (!Number.isInteger(index) || index < 0 || index >= entry.viewer.pagesCount) return;
       const existing = pageBookmarks(this.annotations(), index);
       if (existing.some(a => a.readOnly || a.isExternal)) return;
-      if (existing.length) {
+      if (color && !Object.hasOwn(colors, color)) return;
+      if (color && (targetID || existing.length)) {
+        const target = existing.find(mark => mark.id === targetID);
+        if (!target || target.color === color) return;
+        this.internal._annotationManager.updateAnnotations(contentData(this.reader._iframeWindow, [{ id: targetID, color }]));
+      }
+      else if (existing.length) {
         this.unmarkBookmarks(existing);
       }
       else {
@@ -111,6 +131,7 @@ export class ReaderState {
         const annotation = bookmarkAnnotation(viewport, index, bounds,
           entry.view._getPageLabel(index, true), new Intl.DateTimeFormat(Zotero.locale,
             { dateStyle: 'short', timeStyle: 'short' }).format(new Date()), Zotero.locale?.startsWith('de'));
+        if (color) annotation.color = color;
         entry.view._onAddAnnotation(contentData(entry.win, annotation), false);
       }
       this.changedAnnotations();

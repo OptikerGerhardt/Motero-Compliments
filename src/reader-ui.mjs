@@ -25,8 +25,9 @@ export class ReaderUI {
     const end = this.doc.querySelector('.sidebar-toolbar .end');
     if (outline && end && !this.outlineTool?.isConnected) {
       const text = this.state.t('PDF-Inhaltsverzeichnis erstellen', 'Create PDF outline');
-      this.outlineTool = element(this.doc, 'button', '+', { type: 'button', class: 'toolbar-button motero-outline-tool',
+      this.outlineTool = element(this.doc, 'button', undefined, { type: 'button', class: 'toolbar-button motero-outline-tool',
         'aria-label': text, title: text, 'data-tabstop': '1' });
+      this.outlineTool.append(icon(this.doc, 'plus'));
       this.outlineTool.addEventListener('click', () => openOutlineEditor(this.state));
       end.prepend(this.outlineTool);
     }

@@ -11,7 +11,7 @@ export function icon(doc, name) {
     if (transform) node.setAttribute('transform', transform);
     svg.append(node);
   };
-  if (name === 'bookmark') path('M3 2.625h14v14.75L10 13.5l-7 3.875Z');
+  if (name === 'plus') path('M3 10H17M10 3V17');
   else if (name === 'width' || name === 'height') path(WIDTH, 'currentColor', name === 'height' ? 'rotate(90 10 10)' : undefined);
   else if (name === 'automatic') {
     path('M2.625 7V2.625H7M13 2.625h4.375V7M17.375 13v4.375H13M7 17.375H2.625V13');

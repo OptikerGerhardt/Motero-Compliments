@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+- Align the outline button with search, use the same top-aligned Motero flag for preview and saved bookmarks, and offer nine colors in the bookmark menu and outline filter.
+- Show custom and inherited copy rules and allow quotation marks to be set per color.
+- Keep the horizontal reading position when zooming a cropped PDF.
+- Detect numbered, wrapped and isolated headings, filter running headers and allow level changes in the preview.
+
 ## 0.4.0
 
 - Create PDF outlines manually, from headings or annotations, or import JSON. Preview entries and save them in the existing Zotero attachment or export a copy.

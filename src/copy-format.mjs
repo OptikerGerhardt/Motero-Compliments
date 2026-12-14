@@ -1,9 +1,6 @@
+import { colors } from './colors.mjs';
+
 export const copyPref = 'extensions.moteroCompliments.copy';
-export const colors = {
-  '#ffd400': ['Gelb', 'Yellow'], '#ff6666': ['Rot', 'Red'], '#5fb236': ['Grün', 'Green'],
-  '#2ea8e5': ['Blau', 'Blue'], '#a28ae5': ['Violett', 'Purple'], '#e56eee': ['Magenta', 'Magenta'],
-  '#f19837': ['Orange', 'Orange'], '#aaaaaa': ['Grau', 'Gray']
-};
 export const quotes = { de: '„“', en: '“”', fr: '«»', guillemets: '»«', straight: '""', none: '' };
 export const fields = ['text', 'quote', 'comment', 'author', 'source', 'title', 'year', 'citationKey',
   'page', 'pageNumber', 'annotationLink', 'itemLink', 'pageLink'];
@@ -17,13 +14,15 @@ export function templateError(template) {
 }
 
 export function readCopySettings() {
-  const result = { enabled: false, quotes: 'de', templates: { default: defaultTemplate, '#aaaaaa': headingTemplate } };
+  const result = { enabled: false, quotes: 'de', colorQuotes: {}, templates: { default: defaultTemplate, '#aaaaaa': headingTemplate } };
   let saved;
   try { saved = JSON.parse(Zotero.Prefs.get(copyPref, true) || 'null'); }
   catch { return result; }
   if (!saved) return result;
   if (Object.hasOwn(quotes, saved.quotes)) result.quotes = saved.quotes;
   for (const key of ['default', ...Object.keys(colors)]) {
+    const style = saved.colorQuotes?.[key];
+    if (key !== 'default' && Object.hasOwn(quotes, style)) result.colorQuotes[key] = style;
     const value = saved.templates?.[key];
     if (typeof value === 'string' && !templateError(value)) result.templates[key] = value;
   }
@@ -43,9 +42,10 @@ export function formatAnnotation(annotation, book, settings) {
   const { type, text, id, color, position } = annotation;
   if (!['highlight', 'underline'].includes(type) || !text?.trim() || !id
     || !Number.isInteger(position?.pageIndex) || position.pageIndex < 0) return null;
-  const template = settings.templates[color?.toLowerCase()] || settings.templates.default;
+  const key = color?.toLowerCase();
+  const template = settings.templates[key] || settings.templates.default;
   if (!template) return null;
-  const [open = '', close = ''] = quotes[settings.quotes];
+  const [open = '', close = ''] = quotes[settings.colorQuotes?.[key] ?? settings.quotes];
   const page = pageLink(book, position.pageIndex);
   const values = {
     text, quote: open + text + close, comment: annotation.comment || '',

@@ -1,6 +1,8 @@
+import { colors } from './colors.mjs';
 import { contentData, waive } from './bridge.mjs';
 import { element } from './ui.mjs';
-import { detectHeadings, MAX_OUTLINE_ENTRIES, outlineEntries, parseOutlineJSON, validOutlineEntry } from './outline.mjs';
+import { HeadingScan } from './heading-scan.mjs';
+import { MAX_OUTLINE_ENTRIES, outlineEntries, parseOutlineJSON, validOutlineEntry } from './outline.mjs';
 import { canWriteOutline, refreshAttachmentOutline, snapshotOutlineSource, writeOutlineCopy, writeOutlineInPlace }
   from './outline-file.mjs';
 import { getReadingTextLines } from './vendor/motero/reading-layout.mjs';
@@ -75,7 +77,13 @@ export function openOutlineEditor(state) {
   const types = [['', t('Alle', 'Any')], ['highlight', t('Hervorhebung', 'Highlight')], ['underline', t('Unterstreichung', 'Underline')], ['note', t('Notiz', 'Note')], ['bookmark', t('Lesezeichen', 'Bookmark')], ['text', 'Text'], ['image', t('Bild', 'Image')], ['ink', t('Zeichnung', 'Drawing')]];
   const type = select(rules, t('Typ', 'Type'), types);
   const tag = input(rules, 'Tag', { type: 'text' });
-  const color = input(rules, t('Farbe (#RRGGBB)', 'Color (#RRGGBB)'), { type: 'text', maxlength: '7' });
+  const palette = Object.entries(colors).map(([hex, names]) => [hex, t(...names)]);
+  const extra = new Set(Array.from(state.annotations(), a => a.color?.toLowerCase()));
+  for (const hex of extra) {
+    if (/^#[0-9a-f]{6}$/.test(hex) && !colors[hex]) palette.push([hex, hex]);
+  }
+  const color = select(rules, t('Farbe', 'Color'), [['', t('Alle', 'Any')], ...palette]);
+  color.name = 'outline-color';
   const titleField = select(rules, t('Titel aus', 'Title from'), [['comment', t('Kommentar', 'Comment')], ['text', t('Markierter Text', 'Highlighted text')], ['tag', t('Erster Tag', 'First tag')], ['page', t('Seitenlabel', 'Page label')]]);
   const prefix = input(rules, t('Titelpräfix', 'Title prefix'), { type: 'text', maxlength: '80' });
   const level = input(rules, t('Ebene', 'Level'), { type: 'number', min: '1', max: '6', value: '1' });
@@ -93,16 +101,18 @@ export function openOutlineEditor(state) {
   const sources = element(doc, 'div', undefined, { class: 'motero-outline-sources' });
   dialog.append(sources);
   const scan = button(sources, t('Überschriften im PDF suchen', 'Find headings in PDF'), () => readEntries(async () => {
-    const found = [];
-    for (let index = 0; index < pages && dialog.open && found.length < MAX_OUTLINE_ENTRIES; index++) {
+    const headings = new HeadingScan();
+    for (let index = 0; index < pages && dialog.open; index++) {
       status.textContent = t('Seite ', 'Page ') + (index + 1) + ' / ' + pages;
       const pdfPage = waive(await view.app.pdfDocument.getPage(index + 1));
       const viewport = waive(pdfPage.getViewport(contentData(view.win, { scale: 1 })));
       const text = await pdfPage.getTextContent();
-      found.push(...detectHeadings(getReadingTextLines(text, viewport), index, viewport));
+      headings.add(getReadingTextLines(text, viewport, { preserveNumbering: true }), index, viewport);
       await Zotero.Promise.delay(0);
     }
-    return found;
+    const existing = new Set(entries.map(entry => entry.pageIndex + ':' + entry.title));
+    return headings.entries(MAX_OUTLINE_ENTRIES)
+      .filter(entry => !existing.has(entry.pageIndex + ':' + entry.title));
   }));
   const jsonFile = element(doc, 'input', undefined, { type: 'file', accept: '.json,application/json', hidden: '' });
   const importOutline = button(sources, t('Gliederung aus JSON importieren…', 'Import outline from JSON…'), () => jsonFile.click());
@@ -189,6 +199,12 @@ export function openOutlineEditor(state) {
       item.style.marginInlineStart = ((entry.level - 1) * 12) + 'px';
       const name = input(item, t('Titel', 'Title'), { type: 'text', value: entry.title, maxlength: '240' });
       name.addEventListener('input', () => { entry.title = name.value; });
+      const level = select(item, t('Ebene', 'Level'), [1, 2, 3, 4, 5, 6].map(n => [String(n), String(n)]));
+      level.value = String(entry.level);
+      level.addEventListener('change', () => {
+        entry.level = Number(level.value);
+        item.style.marginInlineStart = ((entry.level - 1) * 12) + 'px';
+      });
       button(item, t('Seite ', 'Page ') + (entry.pageIndex + 1), () => {
         view.viewer.scrollPageIntoView(contentData(view.win, { pageNumber: entry.pageIndex + 1,
           ...(entry.x == null && entry.y == null ? {} : { destArray: [null, { name: 'XYZ' }, entry.x, entry.y, null] }) }));

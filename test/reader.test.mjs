@@ -132,3 +132,23 @@ test('corner and sidebar controls disable protected bookmarks without hiding the
     assert.equal(navigate('protected').disabled,false);
   }
 });
+
+test('flag color menu creates or recolors without toggling a changed or protected target', async () => {
+  const { state, removed, created } = readerState();
+  const choose = (color, id) => ReaderState.prototype.toggleBookmark.call(state, 0, color, id);
+  await choose('#5fb236', 'deleted');
+  assert.equal(created.length, 0);
+  await choose('#5fb236');
+  const [mark] = created;
+  assert.equal(mark.color, '#5fb236');
+  const before = structuredClone(mark);
+  await choose('#ff6666', 'different');
+  await choose('#ff6666');
+  assert.deepEqual(mark, before);
+  await choose('#aaaaaa', mark.id);
+  assert.deepEqual(mark, { ...before, color: '#aaaaaa' });
+  mark.isExternal = true;
+  await choose('#000000', mark.id);
+  assert.equal(mark.color, '#aaaaaa');
+  assert.deepEqual(removed, []);
+});

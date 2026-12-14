@@ -249,11 +249,16 @@ export class PDFView {
   captureAnchor() {
     const page = this.viewer.getPageView(this.viewer.currentPageNumber - 1);
     const div = page?.div;
-    return div?.isConnected ? { div, top: div.getBoundingClientRect().top } : null;
+    if (!div?.isConnected) return null;
+    const { top, left } = div.getBoundingClientRect();
+    return { div, top, left: this.rescale && !this.autoFit ? left : null };
   }
   restoreAnchor(anchor) {
     if (!anchor?.div.isConnected) return;
-    const delta = anchor.div.getBoundingClientRect().top - anchor.top;
+    const rect = anchor.div.getBoundingClientRect();
+    // Negative margins change a second time when the new viewport is ready.
+    if (anchor.left != null) this.viewer.container.scrollLeft += rect.left - anchor.left;
+    const delta = rect.top - anchor.top;
     if (delta) this.viewer.container.scrollTop += delta;
   }
   clearCrops() {
@@ -494,15 +499,15 @@ export class PDFView {
         this.corners.set(div, corner);
       }
       const [top, right, bottom, left] = this.saved.get(div)?.trims || [0, 0, 0, 0];
-      const width = Math.max(1, Math.min(50, viewport.width - left - right - 8));
-      const height = Math.max(1, Math.min(62, viewport.height - top - bottom - 8));
+      const width = Math.max(1, Math.min(42, viewport.width - left - right - 8, (viewport.height - top - bottom) * .7));
+      const height = width / .7;
       const marks = bookmarks.get(index) || [];
       const color = marks[0]?.color || '#000000';
       const disabled = !this.state.canEdit() || marks.some(a => a.readOnly || a.isExternal);
       const key = [top, right, width, height, !!marks.length, color, disabled].join(' ');
       if (corner.dataset.state === key) continue;
       corner.dataset.state = key;
-      Object.assign(corner.style, { top: `${top + 4}px`, right: `${right + 4}px`, width: `${width}px`, height: `${height}px` });
+      Object.assign(corner.style, { top: `${top}px`, right: `${right + 8}px`, width: `${width}px`, height: `${height}px` });
       const [marker, button] = corner.children;
       marker.style.display = marks.length ? '' : 'none';
       marker.style.color = color;

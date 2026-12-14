@@ -18,7 +18,10 @@ nicht automatisch verifiziert.
 Unter **Einstellungen → Zitieren → Motero – Anmerkungen kopieren…** die eigenen Vorlagen
 aktivieren. Eine Farbe wählen, Platzhalter anklicken oder selbst schreiben und die
 Vorschau prüfen. **Speichern** übernimmt die Vorlagen für alle PDFs in diesem Zotero-Profil.
-Ein leeres Farbfeld verwendet die Standardvorlage.
+Unter **Kopierregel für** zeigt jede der neun Farben **Standard** oder **Eigene Regel**.
+Wähle z. B. Grün und ändere die Vorlage oder die Anführungszeichen. Wechsle dann zu
+Grau und bearbeite die nächste Regel. **Standard verwenden** setzt die gewählte Farbe
+zurück. Ist nur das Vorlagenfeld leer, gilt die Standardvorlage mit den gewählten Anführungszeichen.
 
 Im PDF oder in der Seitenleiste eine oder mehrere Markierungen oder Unterstreichungen
 auswählen und **Strg+C** (macOS **⌘C**) drücken. Die folgenden Vorlagen sind voreingestellt.
@@ -61,8 +64,8 @@ deaktivierten Vorlagen.
   aktivieren den jeweiligen Zuschnitt. Gespeicherte manuelle Rahmen bleiben beim
   Moduswechsel erhalten. **Zurücksetzen** löscht sie.
 - **Oben rechts im sichtbaren PDF-Ausschnitt hovern** zeigt den Lesezeichen-Schalter.
-  Ein gespeichertes Lesezeichen bleibt als 42×54-Pixel-Motero-Flagge mit 65% Deckkraft sichtbar;
-  die Klickschaltfläche erscheint erst beim Überfahren oder Tastaturfokus.
+  Die Vorschau und das gespeicherte Fähnchen hängen an der sichtbaren Blattoberkante.
+  Ein Rechtsklick öffnet neun Farben zum Setzen oder Umfärben eines Lesezeichens.
 - Der **Fähnchen-Tab rechts neben Outline** öffnet die Lesezeichen in Zoteros
   Sidebar: über die Lupe rechts filtern, direkt zur Seite springen und löschen. Gewöhnliche schwarze
   Notizen zählen nicht dazu. Zurück zu Outline/Annotationen/Vorschaubildern über
@@ -85,11 +88,12 @@ Reset Zoom und eigener Zoom bleiben wirksam, gespeicherte Rahmen bleiben erhalte
 
 ## PDF-Inhaltsverzeichnis
 
-Öffne **Gliederung** im Reader und wähle die **+**-Schaltfläche in der Sidebar.
+Öffne **Gliederung** im Reader und wähle die **+**-Schaltfläche links neben der Lupe.
 Erstelle Einträge manuell, suche Überschriften im Text oder filtere Annotationen
 nach Typ, Tag und Farbe. Wähle die Titelquelle und Hierarchieebene und prüfe die
-Einträge per Seitensprung in der Vorschau. Überschriftenerkennung nutzt Text und
-Schriftgröße und benötigt eine Textschicht.
+Einträge per Seitensprung in der Vorschau. Titel und Ebene lassen sich dort ändern.
+Die Suche prüft Schriftgröße, Schriftwechsel, Abstände und Nummerierung über mehrere
+Seiten. Sie benötigt eine Textschicht.
 
 **Gliederung aus JSON importieren…** fügt die Einträge einer UTF-8-JSON-Datei zur
 Vorschau hinzu. So kannst du dir z. B. von ChatGPT eine Gliederung für die PDF im

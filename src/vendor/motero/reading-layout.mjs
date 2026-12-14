@@ -88,11 +88,13 @@ function splitOuterReference(item, viewport) {
 }
 
 // Use the rendered viewport transform, including PDF CropBox and rotation.
-export function getReadingTextLines(content, viewport) {
+export function getReadingTextLines(content, viewport, { preserveNumbering = false } = {}) {
 	let v = viewport.transform, spans = [];
 	for (let item of content?.items || []) {
 		if (!item.str?.trim() || !item.transform || !item.width && !marginalSymbol(item.str)) continue;
-		let split = splitOuterReference(item, viewport);
+		// In outline scans a leading section number belongs to the title,
+		// even when it also matches an outer edition reference.
+		let split = !preserveNumbering && splitOuterReference(item, viewport);
 		if (split) { spans.push(...split); continue; }
 		let t = item.transform;
 		let a = v[0] * t[0] + v[2] * t[1], b = v[1] * t[0] + v[3] * t[1];
@@ -112,7 +114,8 @@ export function getReadingTextLines(content, viewport) {
 		let text = item.str.trim();
 		// OCR often places a line number directly against the final word's text
 		// box. Keep outer reference spans separate before merging body words.
-		let sideCandidate = rect[2] - rect[0] < 0.1 && (
+		let sectionNumber = preserveNumbering && /^(?:\d+(?:\.\d+)*|[IVXLCDM]+)[.:]?$/.test(text);
+		let sideCandidate = !sectionNumber && rect[2] - rect[0] < 0.1 && (
             (rect[2] < 0.30 || rect[0] > 0.70) && editionReference(text)
             || (rect[2] < 0.24 || rect[0] > 0.76) && text !== '.' && marginalSymbol(text)
             || (rect[2] < 0.20 || rect[0] > 0.80) && (/^\d{1,3}$/.test(text) || marginalReference(text) || marginalSymbol(text)));

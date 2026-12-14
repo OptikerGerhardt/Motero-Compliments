@@ -133,9 +133,33 @@ export function installLayout() {
     c.scrollTop += rect.top + top - frame.top;
     c.scrollLeft += rect.left + left - frame.left - Math.max(0, (c.clientWidth - (rect.width - left - right)) / 2);
   };
+  // PDF.js keeps the top-left document point when zooming from the toolbar.
+  // In a cropped page that point can be outside the visible reading frame.
+  const originalScale = viewer.updateScale;
+  const ownScale = Object.hasOwn(viewer, 'updateScale');
+  function zoom(options) {
+    const page = active() && viewer.getPageView(viewer.currentPageNumber - 1)?.div;
+    if (!page?.hasAttribute('data-motero-crop')) return originalScale.call(viewer, options);
+    const container = viewer.container;
+    const frame = container.getBoundingClientRect();
+    const x = options?.origin?.[0] ?? frame.left + container.clientWidth / 2;
+    const before = page.getBoundingClientRect();
+    const fraction = (x - before.left) / before.width;
+    const result = originalScale.call(viewer, options);
+    const after = page.getBoundingClientRect();
+    if (Number.isFinite(fraction) && after.width !== before.width) {
+      container.scrollLeft += after.left + after.width * fraction - x;
+    }
+    return result;
+  }
+  if (typeof originalScale === 'function') viewer.updateScale = zoom;
   viewer._getVisiblePages = visible; viewer.scrollPageIntoView = scroll;
   return { destroy() {
     closed = true;
+    if (viewer.updateScale === zoom) {
+      if (ownScale) viewer.updateScale = originalScale;
+      else delete viewer.updateScale;
+    }
     if (viewer._getVisiblePages === visible) viewer._getVisiblePages = originalVisible;
     if (viewer.scrollPageIntoView === scroll) viewer.scrollPageIntoView = originalScroll;
   } };
