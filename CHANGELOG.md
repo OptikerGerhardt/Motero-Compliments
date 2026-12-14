@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.4.1
 
 - Align the outline button with search, use the same top-aligned Motero flag for preview and saved bookmarks, and offer nine colors in the bookmark menu and outline filter.
 - Show custom and inherited copy rules and allow quotation marks to be set per color.

@@ -11,7 +11,7 @@ Korrektheit, Codequalität und ausreichende Tests haben Vorrang vor Tokenersparn
 - Teste gezielt, ohne notwendige Prüfungen auszulassen.
 - Halte wichtige Architekturinformationen und Projekterkenntnisse hier kompakt und aktuell.
 - UI an Zotero ausrichten; native Schrift, Bedienelemente und passende Icongrößen übernehmen.
-- Halte GitHub nachvollziehbar: fokussierte Commits, Issues/PRs, Changelog und versionierte Releases; nie bestehende Release-Assets überschreiben. Neue Releases mit `npm run release:prepare` vorbereiten und `update.json` samt SHA-256 veröffentlichen.
+- Halte GitHub nachvollziehbar: fokussierte Commits, Issues/PRs, Changelog und versionierte Releases; nie bestehende Release-Assets überschreiben. Jede freigegebene stabile Version immer einschließlich automatischem Zotero-Update ausliefern. Dazu `npm run release:prepare` ausführen, die geprüfte XPI veröffentlichen, `update.json` mit SHA-256 auf `main` aktivieren und das öffentliche Update von der vorherigen stabilen XPI mit `--upgrade-from` testen. Das gehört ohne weitere Aufforderung zum Release. Siehe `docs/RELEASING.md`.
 
 Desktop-Plugin: `src/`; originale Motero-Logik: `src/vendor/motero/` (AGPLv3, `COPYING`). Automatische Analyse in `content-analysis.mjs` im PDF-Kontext; nur geklonte Daten zurückgeben. Nativen Benutzerzoom respektieren. Desktop-Prefetch 12/6, Queue 2, Pixelcache 64. Zuschnitt nur als lokale Ansicht; Lesezeichen als native Notizannotationen. Recherche/Architektur: `docs/RESEARCH.md`. Prüfen: `npm test`, `npm run build`; Desktop-Test: `scripts/test-zotero.py` (isoliertes Profil).
 
