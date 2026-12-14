@@ -84,18 +84,3 @@ export function outlineTree(entries, pages) {
   }
   return root.children;
 }
-
-export function detectHeadings(lines, pageIndex, viewport) {
-  const bodyHeights = lines.filter(line => !line.vertical && line.text.length > 25)
-    .map(line => line.rect[3] - line.rect[1]).sort((a, b) => a - b);
-  if (bodyHeights.length < 6) return [];
-  const normal = bodyHeights[Math.floor(bodyHeights.length / 2)];
-  if (normal <= 0) return [];
-  return lines.filter(line => !line.vertical && line.text.length >= 3 && line.text.length <= 100
-      && line.rect[1] >= .06 && line.rect[3] < .88 && line.rect[3] - line.rect[1] >= normal * 1.38)
-    .map(line => {
-      const [x, y] = viewport.convertToPdfPoint(line.rect[0] * viewport.width, line.rect[1] * viewport.height);
-      const height = line.rect[3] - line.rect[1];
-      return { title: title(line.text), pageIndex, x, y, level: height >= normal * 1.8 ? 1 : 2 };
-    });
-}

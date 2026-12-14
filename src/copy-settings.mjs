@@ -1,4 +1,5 @@
-import { colors, copyPref, fields, formatAnnotation, readCopySettings, templateError } from './copy-format.mjs';
+import { colors } from './colors.mjs';
+import { copyPref, fields, formatAnnotation, readCopySettings, templateError } from './copy-format.mjs';
 
 function openEditor(doc, t) {
   const settings = readCopySettings();
@@ -42,11 +43,15 @@ function openEditor(doc, t) {
   }
   const colorOptions = { default: t('Standard', 'Default') };
   for (const [value, names] of Object.entries(colors)) colorOptions[value] = t(...names);
-  const color = select(t('Markierungsfarbe', 'Highlight color'), colorOptions);
+  const color = select(t('Kopierregel für', 'Copy rule for'), colorOptions);
+  const own = t('Eigene Regel', 'Custom rule');
+  const inherit = t('Standard verwenden', 'Use default');
   const quote = select(t('Anführungszeichen für {{quote}}', 'Quotation marks for {{quote}}'), {
     de: '„…“', en: '“…”', fr: '«…»', guillemets: '»…«', straight: '"…"', none: t('Keine', 'None')
   });
-  quote.value = settings.quotes;
+  const inheritQuote = html('option', inherit);
+  inheritQuote.value = '';
+  quote.prepend(inheritQuote);
   dialog.append(choices);
   const template = html('textarea', '', 'display:block;width:100%;box-sizing:border-box;font:inherit;'
     + 'font-family:monospace;padding:8px;resize:vertical;margin:5px 0');
@@ -55,8 +60,15 @@ function openEditor(doc, t) {
   const templateLabel = html('label', t('Vorlage', 'Template'));
   templateLabel.append(template);
   dialog.append(templateLabel);
-  const hint = html('div', '', 'margin-bottom:10px');
-  dialog.append(hint);
+  const hint = html('div', '', 'flex:1');
+  const reset = button(inherit, () => {
+    template.value = '';
+    quote.value = '';
+    update();
+  });
+  const rule = html('div', '', 'display:flex;align-items:center;gap:8px;margin-bottom:10px');
+  rule.append(hint, reset);
+  dialog.append(rule);
   const insert = html('div', '', 'display:flex;flex-wrap:wrap;gap:4px');
   for (const key of fields) {
     const token = '{{' + key + '}}';
@@ -81,8 +93,18 @@ function openEditor(doc, t) {
   actions.append(button(t('Abbrechen', 'Cancel'), () => dialog.close()), save);
   dialog.append(actions);
   function update() {
-    settings.quotes = quote.value;
+    const key = color.value;
+    if (key === 'default') settings.quotes = quote.value;
+    else if (quote.value) settings.colorQuotes[key] = quote.value;
+    else delete settings.colorQuotes[key];
     settings.templates[color.value] = template.value.trim() ? template.value : '';
+    for (const option of color.options) {
+      const value = option.value;
+      if (value === 'default') continue;
+      const custom = settings.templates[value] || settings.colorQuotes[value];
+      option.textContent = colorOptions[value] + ' · ' + (custom ? own : colorOptions.default);
+    }
+    reset.hidden = key === 'default' || !(settings.templates[key] || settings.colorQuotes[key]);
     const invalid = templateError(template.value) || (color.value === 'default' && !template.value.trim());
     template.setAttribute('aria-invalid', String(invalid));
     save.disabled = color.disabled = invalid;
@@ -97,10 +119,12 @@ function openEditor(doc, t) {
   }
   function showColor() {
     const base = color.value === 'default';
+    inheritQuote.hidden = base;
+    quote.value = base ? settings.quotes : settings.colorQuotes[color.value] || '';
     template.value = settings.templates[color.value] || '';
     template.placeholder = base ? '' : settings.templates.default;
     hint.textContent = base
-      ? t('Gilt für alle Farben ohne eigene Vorlage.', 'Used for colors without a custom template.')
+      ? t('Farbe wählen, Regel bearbeiten und zur nächsten Farbe wechseln. Speichern übernimmt alle Regeln.', 'Choose a color, edit its rule and switch colors. Save applies all rules.')
       : t('Leer lassen, um die Standardvorlage zu verwenden.', 'Leave blank to use the default template.');
     update();
   }

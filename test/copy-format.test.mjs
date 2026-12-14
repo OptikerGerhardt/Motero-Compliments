@@ -85,3 +85,10 @@ test('copy keeps Zotero metadata and falls back atomically for a mixed selection
   detach();
   assert.equal(copy, null);
 });
+
+test('a color can inherit the template and change only quotation marks', () => {
+  const specific = { ...settings, colorQuotes: { '#5fb236': 'fr' } };
+  assert.match(formatAnnotation(mark, book, specific), /^«Ein Zitat»/);
+  assert.match(formatAnnotation({ ...mark, color: '#000000' }, book, specific), /^„Ein Zitat“/);
+  assert.match(formatAnnotation(mark, book, settings), /^„Ein Zitat“/);
+});

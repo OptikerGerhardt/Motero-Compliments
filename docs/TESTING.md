@@ -1,3 +1,11 @@
+# Verifikation für 0.4.1
+
+Zotero 10.0.10 unter Linux x86_64. Der Reader-Stand aus PR #39 bestand 184
+Logiktests und 123 native Prüfungen mit 64 synthetischen PDF-Seiten. Abgedeckt
+sind unter anderem Zoom per Schaltfläche und Mauszeiger, die neun Farben,
+Kopierregeln und nummerierte Überschriften. Der öffentliche Update-Test
+von 0.4.0 wird separat nach Veröffentlichung durchgeführt.
+
 # Verifikation 0.3.0
 
 15.11.2026, Linux x86_64, offizielles Zotero 10.0.8.

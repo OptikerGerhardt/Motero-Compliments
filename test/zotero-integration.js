@@ -161,9 +161,16 @@ async function run() {
     ok(true, 'Bookmark is persisted in the Zotero database');
     await wait(() => toggle(0)?.getAttribute('aria-pressed') === 'true', 'page flag state');
     const marker = corner(0).querySelector('.motero-bookmark-marker');
-    ok(marker.querySelector('path').getAttribute('d') === 'M5 2h14v20l-7-4.5-7 4.5z', 'Bookmark uses the original Motero flag geometry');
+    ok(marker.querySelector('path').getAttribute('d') === 'M0 0h14v20l-7-4.5-7 4.5z', 'Bookmark uses the original Motero flag geometry');
+    const flagPath = marker.querySelector('path').getAttribute('d');
+    ok([tab, toggle(0)].every(node => node.querySelector('path').getAttribute('d') === flagPath),
+      'Sidebar, preview and saved PDF flag share a single silhouette');
+    const pageDiv = viewer.getPageView(0).div;
+    const visibleTop = Number(pageDiv.dataset.moteroCrop.split(' ')[0]);
+    ok(Math.abs(marker.getBoundingClientRect().top - pageDiv.getBoundingClientRect().top - visibleTop) < 2,
+      'Saved flag touches the cropped top edge');
     ok(Number(win.getComputedStyle(marker).opacity) === .65, 'Saved bookmark uses the requested increased opacity');
-    ok(win.getComputedStyle(marker).width === '42px' && win.getComputedStyle(marker).height === '54px', 'PDF bookmark glyph is exactly three times larger');
+    ok(win.getComputedStyle(marker).width === '42px' && win.getComputedStyle(marker).height === '60px', 'PDF flag uses Motero proportions');
     ok(Number(win.getComputedStyle(toggle(0)).opacity) === 0, 'Saved bookmark does not expose the toggle outside hover or focus');
     const inspector = Zotero.getMainWindow().InspectorUtils;
     inspector.addPseudoClassLock(corner(0), ':hover');
@@ -171,6 +178,16 @@ async function run() {
     inspector.removePseudoClassLock(corner(0), ':hover');
     ok(Number(win.getComputedStyle(toggle(0)).opacity) === 0, 'Leaving the crop corner hides the bookmark control again');
     ok(parseFloat(corner(0).style.top) > 4 && parseFloat(corner(0).style.right) > 4, 'Flag is pinned inside the cropped upper-right corner');
+    for (const [label, expected] of [['Green', '#5fb236'], ['Black', '#000000']]) {
+      toggle(0).dispatchEvent(new win.MouseEvent('contextmenu',
+        Components.utils.cloneInto({ bubbles: true, cancelable: true, button: 2 }, win)));
+      const menu = await wait(() => reader._popupset.querySelector('menupopup[state="open"]')
+        || [...reader._popupset.querySelectorAll('menupopup')].find(item => item.state === 'open'), 'bookmark colors', 3000);
+      ok(menu.children.length === 9, 'Nine bookmark colors available for ' + label);
+      menu.activateItem(menu.querySelector('menuitem[label="' + label + '"]'));
+      await wait(() => bookmarks()[0]?.color === expected && menu.state !== 'open', 'bookmark color ' + label, 3000);
+      ok(bookmarks()[0].id === markID, 'Bookmark identity survives color change to ' + label);
+    }
     const originalNote = Components.utils.cloneInto({ type: 'note', color: '#000000',
       comment: 'Ordinary black note', tags: [{ name: 'Source style tag' }], pageLabel: '1', sortIndex: '00000|000000|00100',
       position: { pageIndex: 0, rects: [[120, 500, 142, 522]] } }, win);
@@ -287,6 +304,27 @@ async function run() {
     const saved = JSON.parse(Zotero.Prefs.get(pref, true));
     ok(saved.mode === 'manual' && Math.abs(saved.crops.odd[0] - .13) < .00001 && !saved.crops.even, 'Manual odd-page crop persists exactly per attachment');
     await wait(() => parseFloat(corner(0)?.style.right) > 10, 'manual corner positioning');
+    const horizontalPoint = () => {
+      const area = viewer.container, rect = viewer.getPageView(0).div.getBoundingClientRect();
+      return (area.getBoundingClientRect().left + area.clientWidth / 2 - rect.left) / rect.width;
+    };
+    await Zotero.Promise.delay(400);
+    const initialPoint = horizontalPoint();
+    for (let step = 0; step < 5; step++) {
+      internal.zoomIn();
+      await Zotero.Promise.delay(250);
+      ok(Math.abs(horizontalPoint() - initialPoint) < .01, 'Cropped zoom stays centered at step ' + (step + 1));
+    }
+    const area = viewer.container.getBoundingClientRect();
+    const originX = area.left + area.width * .35;
+    const atCursor = () => {
+      const rect = viewer.getPageView(0).div.getBoundingClientRect();
+      return (originX - rect.left) / rect.width;
+    };
+    const cursorPoint = atCursor();
+    viewer.updateScale(Components.utils.cloneInto({ steps: 1, origin: [originX, area.top + 100] }, win));
+    await Zotero.Promise.delay(300);
+    ok(Math.abs(atCursor() - cursorPoint) < .01, 'Pointer zoom keeps the same point under the cursor');
     const savedManual = Zotero.Prefs.get(pref, true);
     doc.getElementById('zoomAuto').click();
     await wait(() => viewer.currentScaleValue === 'page-width', 'Reset Zoom with manual crop');
@@ -344,7 +382,9 @@ async function run() {
       },win), false);
       const id = await wait(() => internal._state.annotations.find(a => a.comment === fixture.comment)?.id,
         'mixed duplicate created: '+fixture.comment);
-      const record = await wait(() => attachment.getAnnotations().find(a => a.key === id),
+      const record = await wait(() => attachment.getAnnotations().find(a => a.key === id
+        && a.annotationComment === fixture.comment && a.annotationColor === fixture.color
+        && a.annotationSortIndex === fixture.sortIndex && a.annotationPageLabel === '1' && a.annotationPosition),
         'mixed duplicate persisted: '+id);
       // Capture the real persisted fields, not just the proposed fixture.
       duplicates.push({id, comment:fixture.comment.replace(/^Lesezeichen · /,''),
@@ -442,6 +482,10 @@ async function run() {
       const button = doc.querySelector('.motero-outline-tool');
       return button && doc.defaultView.getComputedStyle(button).display !== 'none' && button;
     }, 'outline generator on native Outline tab');
+    const plus = outlineButton.querySelector('svg').getBoundingClientRect();
+    const lens = doc.querySelector('.sidebar-toolbar .end .search-box:not(.motero-search) svg').getBoundingClientRect();
+    ok(plus.width === 20 && plus.right <= lens.left && Math.abs(plus.y - lens.y) < 2,
+      'Outline plus and magnifier share the 20px toolbar row');
     outlineButton.click();
     const outlineDialog = await wait(() => doc.querySelector('[data-motero-outline-editor][open]'), 'outline dialog');
     outlineDialog.querySelector('[name=outline-title]').value = 'Synthetic chapter';
@@ -450,7 +494,9 @@ async function run() {
       'Outline tool creates a previewable manual entry');
     const filters = outlineDialog.querySelectorAll('fieldset')[1];
     filters.querySelector('select').value = 'bookmark';
-    const [, filterColor, , filterLevel] = filters.querySelectorAll('input');
+    const filterColor = filters.querySelector('[name=outline-color]');
+    ok(filterColor.options.length === 10, 'Outline color filter offers any color and all nine choices');
+    const filterLevel = filters.querySelector('input[type=number]');
     filterColor.value = '#000000';
     filterLevel.value = '2';
     clickText(outlineDialog, 'Add matching annotations');
@@ -461,7 +507,14 @@ async function run() {
     clickText(outlineDialog, 'Find headings in PDF');
     await wait(() => [...preview.querySelectorAll('input')].some(input => input.value === 'Synthetic section heading'),
       'text heading scanned from the PDF');
-    ok(true, 'The outline editor finds a synthetic heading from real PDF text');
+    const titles = Array.from(preview.querySelectorAll('input'), field => field.value);
+    ok(titles.includes('1.1 Synthetic subsection') && titles.length === 4,
+      'PDF scan finds a small numbered heading and excludes repeated headers and body lines');
+    const depth = preview.lastElementChild.querySelector('select');
+    ok(depth.value === '2', 'Numbering determines subsection level');
+    depth.value = '3';
+    depth.dispatchEvent(domEvent('change'));
+    ok(parseInt(preview.lastElementChild.style.marginInlineStart) === 24, 'A suggested level can be corrected in preview');
     clickText(outlineDialog, 'Close');
     const exportScope = { Zotero, Services, Components, IOUtils, setTimeout };
     Services.scriptloader.loadSubScriptWithOptions(addon.getResourceURI().spec + 'motero.js',
@@ -655,6 +708,14 @@ async function checkMarkdownCopy({ reader, attachment, win, view, internal, doc,
   ok(preview.textContent.startsWith('[The art of reading](zotero://open-pdf/'), 'Gray uses only the linked text');
   colors.value = '#5fb236';
   change(colors);
+  ok(colors.options.length === 10 && colors.selectedOptions[0].textContent.includes('Default'),
+    'Copy editor shows inheritance and all nine colors');
+  quotation.value = 'fr';
+  change(quotation);
+  ok(preview.textContent.startsWith('«The art of reading»') && colors.selectedOptions[0].textContent.includes('Custom rule'),
+    'A color can override only the quote style');
+  clickText(dialog, 'Use default');
+  ok(preview.textContent.startsWith('“The art of reading”'), 'Reset returns to the global quote style');
   template.value = '{{unknown}}';
   template.dispatchEvent(new preferences.Event('input'));
   ok(template.getAttribute('aria-invalid') === 'true' && colors.disabled, 'An unknown variable cannot be saved');

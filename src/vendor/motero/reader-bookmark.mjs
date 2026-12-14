@@ -53,4 +53,4 @@ export function bookmarkToggleOff(annotation, locale) {
 
 export const isBlackReaderBookmark = annotation => isReaderBookmark(annotation)
     && /^#000000$/i.test(annotation.color || '');
-export const BOOKMARK_FLAG_PATH = 'M5 2h14v20l-7-4.5-7 4.5z';
+export const BOOKMARK_FLAG_PATH = 'M0 0h14v20l-7-4.5-7 4.5z';

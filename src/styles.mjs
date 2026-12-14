@@ -1,4 +1,8 @@
 export const READER_CSS = `
+.sidebar-toolbar:has(#viewOutline[aria-selected=true]) .end{display:flex;align-items:center;min-width:0;gap:2px}
+.sidebar-toolbar .motero-outline-tool{display:flex;align-items:center;justify-content:center;flex:none;padding:0;width:28px;height:28px}
+.sidebar-toolbar .motero-outline-tool svg{width:20px;height:20px}
+.sidebar-toolbar .end:has(.search-box.expanded) .motero-outline-tool{display:none}
 .sidebar-toolbar:not(:has(#viewOutline[aria-selected=true])) .motero-outline-tool{display:none}
 [data-motero-outline-editor] fieldset{margin-block:8px;display:flex;gap:8px;flex-wrap:wrap}
 [data-motero-outline-editor] :is(fieldset,li) label{display:inline-flex;align-items:center;gap:5px}
@@ -42,11 +46,12 @@ export const READER_CSS = `
 
 export const PDF_CSS = `
 .motero-page-corner{position:absolute;z-index:20;pointer-events:none;display:grid;place-items:start end;color:var(--primary-color,#000)}
-.motero-bookmark-marker{width:42px;height:54px;max-width:100%;max-height:100%;opacity:.65;pointer-events:none;margin:4px}
+.motero-bookmark-marker{width:100%;height:100%;opacity:.65;pointer-events:none}
 .motero-bookmark-marker[hidden]{display:none}
-.motero-page-toggle{position:absolute;inset:0;width:100%;height:100%;padding:4px;border:0;border-radius:4px;background:transparent;color:inherit;cursor:pointer;opacity:0;pointer-events:auto;display:grid;place-items:start end}
-.motero-page-toggle svg{width:42px;height:54px;pointer-events:none}
-.motero-page-corner:hover .motero-page-toggle,.motero-page-toggle:focus-visible{opacity:.7;background:var(--fill-quinary,#8882)}
+.motero-page-toggle{position:absolute;inset:0;width:100%;height:100%;padding:0;border:0;background:transparent;color:inherit;cursor:pointer;opacity:0;pointer-events:auto;display:grid;place-items:start end}
+.motero-page-toggle svg{width:100%;height:100%;pointer-events:none}
+.motero-page-corner:hover .motero-page-toggle,.motero-page-toggle:focus-visible{opacity:.55}
+.motero-page-toggle[aria-pressed=true] svg{visibility:hidden}
 .motero-page-toggle:focus-visible{outline:2px solid var(--accent-blue,#3080ff);outline-offset:-2px}
 .motero-page-toggle:disabled{cursor:default}
 `;

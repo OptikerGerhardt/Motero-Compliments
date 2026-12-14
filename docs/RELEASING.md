@@ -14,11 +14,14 @@ or a permanent reinstall process.
 3. After source and documentation are final, run `npm run release:prepare`.
    This rebuilds the XPI, writes its `dist/SHA256SUMS`, and adds the versioned
    download URL and checksum to `update.json`. Review and commit that manifest.
-4. Push the branch, verify GitHub checks, and merge the PR. Tag that commit
-   `v<version>` and publish the **exact prepared XPI**, `SHA256SUMS`, and release
-   notes in a new GitHub Release. Never rebuild/replace an existing release asset.
-5. Verify the public feed and downloaded asset against the checksum. Test an
-   update from the previous installed version using the real Zotero updater.
+4. Push the release branch and verify checks for the exact tested commit.
+   Publish that commit using the workflow below. Verify that the public XPI
+   matches the prepared SHA-256 before activating its download link.
+5. Merge the reviewed release PR into `main` and check that the public feed
+   contains the new version, download URL and matching SHA-256.
+6. Every stable release includes automatic updates. Run the isolated upgrade
+   check below from the previous stable XPI and confirm Zotero discovers,
+   verifies and activates the new version. Report any pending step explicitly.
 
 Builds sort archive entries, normalize permissions and fix ZIP timestamps so
 unchanged inputs produce the same artifact. The preparer refuses to reuse a
