@@ -2,7 +2,7 @@ import { validCrop } from './vendor/motero/manual-crop.mjs';
 
 const PREF = 'extensions.moteroCompliments.measuredFrames.v2';
 const MAX_DOCUMENTS = 8;
-const MAX_FRAMES = 128;
+const MAX_FRAMES = 512;
 
 function loadAll() {
   try {

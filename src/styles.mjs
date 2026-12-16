@@ -1,4 +1,40 @@
 export const READER_CSS = `
+.context-menu.motero-palette{display:flex;flex-flow:row wrap;width:min(342px,96vw);max-height:92vh;overflow:auto;align-items:center;padding:7px;gap:4px;border-radius:12px}
+.context-menu.motero-palette .group{display:contents}
+.context-menu.motero-palette .group:before,.context-menu.motero-palette .group:after{display:none}
+.context-menu.motero-palette .row.basic{width:auto;flex:1 1 auto;padding:7px 10px;justify-content:center;text-align:center;border-radius:7px;font-size:13px;white-space:normal;height:auto}
+.context-menu.motero-palette .row.slider{flex-basis:100%}
+.context-menu.motero-palette .group.motero-palette-colors{display:flex;flex-direction:row;order:-2;flex:1 0 100%;justify-content:center;align-items:center;border:0;padding:0;margin:0}
+.context-menu.motero-palette .motero-palette-colors .row.basic{font-size:0;padding:0;display:grid;place-items:center;min-width:0;height:38px;flex:1}
+.context-menu.motero-palette .motero-palette-colors .row.basic:before{display:none}
+.context-menu.motero-palette .motero-palette-colors .icon{position:static;display:grid;place-items:center;margin:0}
+.context-menu.motero-palette .motero-palette-colors svg,.selection-popup .colors .color-button svg{width:26px;height:26px;clip-path:circle(43%)}
+.context-menu.motero-compact:not(.motero-expanded) .group:not(.motero-palette-colors) .basic,.context-menu.motero-compact .group .motero-native-action{display:none}
+.motero-actions-row{display:flex;order:-1;flex:1 0 100%;border-top:1px solid var(--fill-quinary)}
+.motero-actions-row button{height:40px;flex:1;display:grid;place-items:center;border-radius:6px;color:inherit;font-size:20px}
+.motero-actions-row button:is(:hover,[aria-pressed=true]){background:var(--fill-quinary)}
+.motero-actions-row button:disabled:not([aria-pressed=true]){opacity:.4}
+.motero-quick-tags button.motero-color-tag{font-size:25px;text-align:center;color:var(--tag-color);height:36px;flex:0 0 34px;border:0;border-radius:6px;padding:0;background:transparent}
+.motero-quick-tags button.motero-color-tag:is(:hover,[aria-pressed=true]){background:var(--fill-quinary);box-shadow:inset 0 -2px var(--tag-color)}
+.context-menu.motero-palette .motero-palette-colors .checked svg{border-radius:50%;outline:2px solid white;outline-offset:-5px}
+.selection-popup{width:min(338px,90vw);max-width:90vw}
+.selection-popup .colors{gap:2px}
+.selection-popup .colors .color-button{width:36px;height:36px;min-width:0}
+.selection-popup .tool-toggle{height:30px}
+.selection-popup .tool-toggle :is(.highlight,.underline){height:28px}
+.selection-popup .custom-sections:has(.motero-quick-tags){display:contents}
+.selection-popup .section:has(.motero-quick-tags){display:contents}
+.selection-popup:has(.motero-quick-tags) .colors{order:-2}
+.motero-quick-tags{display:flex;order:-1;flex:1 0 100%;box-sizing:border-box;align-items:center;gap:5px;padding:5px 3px;max-width:min(320px,90vw);overflow-x:auto;scrollbar-width:thin}
+.motero-quick-tags button{flex:none;padding:5px 9px;border-radius:12px;font:inherit;max-width:145px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:inherit;background:var(--fill-quinary);border:1px solid var(--tag-color,transparent)}
+.motero-quick-tags button:hover{background:var(--fill-quaternary)}
+.motero-quick-tags button[aria-pressed=true]{background:var(--accent-blue,#3080ff);color:white}
+
+.outline-view .item.motero-selected{background:var(--accent-blue,#3080ff)!important;color:white!important;border-radius:4px}
+.motero-heading-editor{width:min(420px,86vw)}
+.motero-heading-editor label{display:flex;align-items:center;gap:8px;margin-block:12px}
+.motero-heading-editor input{flex:1;min-width:0}
+.motero-heading-editor footer{display:flex;justify-content:end;gap:8px;margin-top:12px}
 .sidebar-toolbar:has(#viewOutline[aria-selected=true]) .end{display:flex;align-items:center;min-width:0;gap:2px}
 .sidebar-toolbar .motero-outline-tool{display:flex;align-items:center;justify-content:center;flex:none;padding:0;width:28px;height:28px}
 .sidebar-toolbar .motero-outline-tool svg{width:20px;height:20px}
@@ -50,6 +86,7 @@ export const PDF_CSS = `
 .motero-bookmark-marker[hidden]{display:none}
 .motero-page-toggle{position:absolute;inset:0;width:100%;height:100%;padding:0;border:0;background:transparent;color:inherit;cursor:pointer;opacity:0;pointer-events:auto;display:grid;place-items:start end}
 .motero-page-toggle svg{width:100%;height:100%;pointer-events:none}
+.motero-page-toggle svg path{fill:none;stroke:currentColor;stroke-width:1;stroke-linejoin:round}
 .motero-page-corner:hover .motero-page-toggle,.motero-page-toggle:focus-visible{opacity:.55}
 .motero-page-toggle[aria-pressed=true] svg{visibility:hidden}
 .motero-page-toggle:focus-visible{outline:2px solid var(--accent-blue,#3080ff);outline-offset:-2px}

@@ -1,5 +1,5 @@
+import { selectionTags, syncPalette } from './annotation-palette.mjs';
 import { colors } from './colors.mjs';
-import { annotationStyleMenu, attachAnnotationCopy, clearAnnotationStyle } from './annotation-style.mjs';
 import { settings, preferenceKey, pageBookmarks, bookmarkAnnotation, SerialQueue } from './core.mjs';
 import { PDFView } from './pdf.mjs';
 import { waive, contentData, signal } from './bridge.mjs';
@@ -10,6 +10,7 @@ import { ReaderUI } from './reader-ui.mjs';
 import { bookmarkToggleOff } from './vendor/motero/reader-bookmark.mjs';
 export { signal as readerSignal } from './bridge.mjs';
 
+const bookmarkColorPref = 'extensions.moteroCompliments.bookmarkColor';
 let removeCopySettings;
 const states = new Map();
 const bindings = [];
@@ -34,12 +35,12 @@ export class ReaderState {
     this.removeCopy = listenForCopy(this, doc.defaultView);
     this.removeOutlineMenu = listenForOutline(this);
     this.ui = new ReaderUI(this);
-    this.detachAnnotationCopy = attachAnnotationCopy(this, doc);
     this.discover();
   }
   discover() {
     if (this.closed) return;
     this.ui?.sync();
+    syncPalette(this);
     const current = [this.internal._primaryView, this.internal._secondaryView].filter(Boolean).map(waive);
     for (const [view, entry] of this.views) {
       if (!current.includes(view) || entry.closed) { entry.destroy(); this.views.delete(view); }
@@ -117,7 +118,11 @@ export class ReaderState {
       if (color && !Object.hasOwn(colors, color)) return;
       if (color && (targetID || existing.length)) {
         const target = existing.find(mark => mark.id === targetID);
-        if (!target || target.color === color) return;
+        if (!target) return;
+        if (target.color === color) {
+          Zotero.Prefs.set(bookmarkColorPref, color, true);
+          return;
+        }
         this.internal._annotationManager.updateAnnotations(contentData(this.reader._iframeWindow, [{ id: targetID, color }]));
       }
       else if (existing.length) {
@@ -131,9 +136,12 @@ export class ReaderState {
         const annotation = bookmarkAnnotation(viewport, index, bounds,
           entry.view._getPageLabel(index, true), new Intl.DateTimeFormat(Zotero.locale,
             { dateStyle: 'short', timeStyle: 'short' }).format(new Date()), Zotero.locale?.startsWith('de'));
-        if (color) annotation.color = color;
+        const chosen = color || Zotero.Prefs.get(bookmarkColorPref, true);
+        if (Object.hasOwn(colors, chosen)) annotation.color = chosen;
+        entry.primeBookmark(index);
         entry.view._onAddAnnotation(contentData(entry.win, annotation), false);
       }
+      if (color) Zotero.Prefs.set(bookmarkColorPref, color, true);
       this.changedAnnotations();
     });
   }
@@ -183,9 +191,10 @@ export class ReaderState {
     this.doc.defaultView.clearTimeout(this.errorTimer); this.status?.remove();
     this.removeCopy();
     this.removeOutlineMenu();
+    if (this.doc.querySelector('.motero-palette')) this.internal.closeContextMenu();
+    for (const row of this.doc.querySelectorAll('.motero-quick-tags')) row.remove();
     for (const dialog of this.dialogs) dialog.close();
     for (const entry of this.views.values()) entry.destroy();
-    this.detachAnnotationCopy();
     this.ui.destroy();
     this.views.clear(); this.buttons.clear(); this.dialogs.clear();
   }
@@ -218,9 +227,13 @@ export async function startup({ id, rootURI }) {
   removeCopySettings = registerCopySettings(t);
   const register = (type, fn) => { Zotero.Reader.registerEventListener(type, fn, id); bindings.push([type, fn]); };
   register('renderToolbar', toolbar);
-  register('createAnnotationContextMenu', ({ reader, doc, params, append }) => {
+  register('renderTextSelectionPopup', ({ reader, doc, params, append }) => {
     const state = adopt(reader, doc);
-    if (state) annotationStyleMenu(state, params, append);
+    if (state) selectionTags(state, params, append);
+  });
+  register('createAnnotationContextMenu', ({ reader, doc, params }) => {
+    const state = adopt(reader, doc);
+    if (state) state.paletteIDs = Array.from(params.ids);
   });
   // Plugin enables/upgrades must also adopt already open tabs and reader windows.
   for (const reader of Zotero.Reader._readers) {
@@ -238,7 +251,6 @@ export function shutdown() {
   removeCopySettings?.();
   removeCopySettings = null;
   active = false;
-  clearAnnotationStyle();
   if (observerID) Zotero.Notifier.unregisterObserver(observerID);
   observerID = null;
   // Some older Reader versions inverted unregisterEventListener's predicate.

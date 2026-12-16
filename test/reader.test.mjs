@@ -5,7 +5,7 @@ import { ReaderUI } from '../src/reader-ui.mjs';
 import { SerialQueue } from '../src/core.mjs';
 
 globalThis.Components = { utils: { waiveXrays: x => x, cloneInto: x => structuredClone(x) } };
-globalThis.Zotero = { locale: 'en-US' };
+globalThis.Zotero = { locale: 'en-US', Prefs: new Map() };
 function readerState(annotations = [], editable = true) {
   const page = { rotate: 0, getViewport: () => ({ width: 600, height: 800,
     convertToPdfPoint: (x, y) => [x, 800 - y] }) };
@@ -19,7 +19,7 @@ function readerState(annotations = [], editable = true) {
     }, deleteAnnotations(ids) {
       removed.push(...ids); ids.forEach(id => annotations.splice(annotations.findIndex(a => a.id === id), 1));
     } }, deleteAnnotations(ids) { removed.push(...ids); } },
-    activeView: () => ({ win: {}, viewer: { currentPageNumber: 1, pagesCount: 3 },
+    activeView: () => ({ primeBookmark() {}, win: {}, viewer: { currentPageNumber: 1, pagesCount: 3 },
       app: { pdfDocument: { getPage: async () => page } }, naturalBounds: async () => [.1, .1, .9, .9],
       view: { _getPageLabel: () => 'i', _onAddAnnotation(a) {
         a.id = 'new'; a.dateCreated = new Date().toISOString(); created.push(a); annotations.push(a);
@@ -151,4 +151,11 @@ test('flag color menu creates or recolors without toggling a changed or protecte
   await choose('#000000', mark.id);
   assert.equal(mark.color, '#aaaaaa');
   assert.deepEqual(removed, []);
+});
+
+test('last chosen color is reused for a new bookmark without recoloring old notes', async () => {
+  const { state, created } = readerState();
+  await ReaderState.prototype.toggleBookmark.call(state, 0, '#ff6666');
+  await ReaderState.prototype.toggleBookmark.call(state, 1);
+  assert.deepEqual(created.map(mark => mark.color), ['#ff6666', '#ff6666']);
 });

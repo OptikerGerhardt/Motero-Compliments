@@ -10,7 +10,17 @@ import { waive, contentData, signal, drawingHook } from './bridge.mjs';
 import { listenForCopy } from './reader-copy.mjs';
 import { PDF_CSS } from './styles.mjs';
 import { flagIcon } from './ui.mjs';
-import { attachAnnotationCopy } from './annotation-style.mjs';
+// Ignore isolated oversized sheets, then fit both sides of the spread.
+export function spreadSize(samples) {
+  function dimension(key) {
+    return Math.max(...[0, 1].map(side => {
+      const values = samples.filter(p => p.index % 2 === side).map(p => p[key]).sort((a, b) => a - b);
+      return values[Math.floor((values.length - 1) / 2)] || 0;
+    }));
+  }
+  return { width: dimension('width'), height: dimension('height') };
+}
+
 const FULL = [0, 0, 1, 1];
 
 function visiblePageIndexes(viewer) {
@@ -169,7 +179,7 @@ export class PDFView {
     this.dirty = new Set();
     this.noteHooks = new Map();
     this.generation = 0;
-    this.autoFit = true; this.warmQueue = []; this.warmWorkers = 0; this.preparationErrors = new Map();
+    this.nextPage = 0; this.autoFit = true; this.warmQueue = []; this.warmWorkers = 0; this.preparationErrors = new Set();
     this.style = this.win.document.createElement('style');
     this.style.textContent = PDF_CSS;
     this.win.document.head.append(this.style);
@@ -177,15 +187,18 @@ export class PDFView {
       this.on(name, () => {
         this.notePagesDirty = true;
         if (name === 'rotationchanging') this.rescale = true;
-        this.schedule();
+        this.schedule(name === 'rotationchanging');
       });
     }
     this.on('scalechanging', () => {
-      if (!this.settingScale && this.state.options.mode !== 'off') this.autoFit = false;
+      if (!this.settingScale && this.state.options.mode !== 'off') {
+        this.autoFit = ['page-width', 'auto'].includes(this.viewer.currentScaleValue);
+        this.fitWanted ||= this.autoFit;
+      }
       this.rescale = true;
       this.schedule();
     });
-    this.on('pagechanging', () => { this.notePagesDirty = true; this.schedule(true); state.updateButtons(); });
+    this.on('pagechanging', () => { this.notePagesDirty = true; this.schedule(); state.updateButtons(); });
     this.scroll = () => {
       this.lastScroll = this.win.performance.now();
       if (this.state.options.mode !== 'off') this.schedule();
@@ -197,7 +210,6 @@ export class PDFView {
     this.win.addEventListener('unload', this.unload);
     this.removeCopy = listenForCopy(state, this.win);
     this.previousScale = this.viewer.currentScaleValue;
-    this.detachAnnotationCopy = attachAnnotationCopy(state, this.win.document);
     this.schedule(true);
   }
   on(name, fn) {
@@ -208,8 +220,9 @@ export class PDFView {
   schedule(fit = false) {
     if (this.closed || this.failed) return;
     this.fitWanted ||= fit;
-    this.win.clearTimeout(this.timer);
+    if (this.timer) return;
     this.timer = this.win.setTimeout(() => {
+      this.timer = null;
       const wanted = this.fitWanted; this.fitWanted = false;
       const generation = this.generation;
       this.refresh(wanted).catch(error => {
@@ -224,14 +237,17 @@ export class PDFView {
     if (previous?.mode === 'off' && options.mode !== 'off') this.previousScale = this.viewer.currentScaleValue;
     this.generation++;
     this.win.clearTimeout(this.warmTimer);
+    this.warmTimer = null;
     this.warmQueue = [];
     this.preparationErrors.clear();
+    this.nextPage = 0;
     if (!previous || previous.mode !== options.mode || previous.margin !== options.margin
         || previous.includeMarginalia !== options.includeMarginalia || previous.includeReferences !== options.includeReferences
         || (options.mode === 'manual' && JSON.stringify(previous.crops) !== JSON.stringify(options.crops))) {
       this.bounds.clear();
       this.dirty.clear();
       this.resetFrames = true;
+      this.preview = null;
     }
     if (options.mode !== 'automatic') this.analysis.stop();
     if (this.analysis.profile?.key !== this.analysis.policyKey(options)) {
@@ -285,13 +301,16 @@ export class PDFView {
       // Manual crops are stored before user view rotation, like Motero.
       return rotateReadingBounds(cropForPage(options.crops, index) || FULL, page.rotate);
     }
-    if (!background && this.preparationErrors.has(index)) throw this.preparationErrors.get(index);
+    if (!background) this.preparationErrors.delete(index);
     return paddedBounds(await this.analysis.bounds(index, options, background), options.margin);
+  }
+  hasWork() {
+    return this.warmQueue.length || this.nextPage < this.viewer.pagesCount || this.needsProfile();
   }
   prepareAhead(current) {
     if (this.closed || this.state.options.mode !== 'automatic') return;
     if (this.warmCenter === current && this.warmGeneration === this.generation) {
-      if (!this.warmWorkers && (this.warmQueue.length || this.needsProfile())) this.scheduleWarm();
+      if (!this.warmWorkers && this.hasWork()) this.scheduleWarm();
       return;
     }
     const direction = this.warmCenter !== undefined && current < this.warmCenter ? -1 : 1;
@@ -301,9 +320,10 @@ export class PDFView {
     this.scheduleWarm();
   }
   scheduleWarm() {
-    this.win.clearTimeout(this.warmTimer);
+    if (this.warmTimer) return;
     this.warmTimer = this.win.setTimeout(() => {
-      if (!this.warmWorkers && (this.warmQueue.length || this.needsProfile())) this.warm();
+      this.warmTimer = null;
+      if (!this.warmWorkers && this.hasWork()) this.warm();
     }, 150);
   }
   needsProfile() {
@@ -328,9 +348,12 @@ export class PDFView {
             this.dirty.clear();
             // The old queue was filtered against provisional frames. Rebuild
             // it so all look-ahead pages are prepared under the final profile.
+            this.preview = null;
+            this.nextPage = 0;
             this.warmCenter = undefined;
             this.warmQueue = [];
-            this.schedule();
+            this.schedule(true);
+            return;
           }
         }
         catch (error) {
@@ -341,10 +364,10 @@ export class PDFView {
           }
         }
       }
-      while (!this.closed && this.warmQueue.length) {
+      while (!this.closed && generation === this.generation && (this.warmQueue.length || this.nextPage < this.viewer.pagesCount)) {
         if (!this.idle()) break;
-        const index = this.warmQueue.shift(), generation = this.generation;
-        if (this.bounds.has(index)) continue;
+        const index = this.warmQueue.shift() ?? this.nextPage++;
+        if (this.bounds.has(index) || this.preparationErrors.has(index)) continue;
         try {
           const bounds = await this.naturalBounds(index, true);
           if (this.closed || generation !== this.generation) continue;
@@ -355,19 +378,37 @@ export class PDFView {
           this.schedule();
         }
         catch (error) {
-          if (!this.closed && generation === this.generation) this.preparationErrors.set(index, error);
+          if (!this.closed && generation === this.generation) this.preparationErrors.add(index);
         }
       }
     }
     finally {
       this.warmWorkers--;
-      if (!this.closed && this.state.options.mode === 'automatic' && (this.warmQueue.length || this.needsProfile())) {
+      if (!this.closed && this.state.options.mode === 'automatic' && this.hasWork()) {
         this.scheduleWarm();
       }
     }
   }
+  prepareDocument(current) {
+    const options = this.state.options;
+    const profile = this.analysis.profile?.profiles.profiles;
+    const fallback = profile?.find(Boolean) || this.bounds.get(current) || FULL;
+    this.preview = [0, 1].map(side => profile?.[side] ? paddedBounds(profile[side], options.margin) : fallback);
+    // PDF.js creates page shells before rendering canvases. Give every shell
+    // its frame once, including destinations far outside the look-ahead window.
+    for (let i = 0; i < this.viewer.pagesCount; i++) {
+      const cached = this.analysis.cache?.frames.get(i + ':' + this.analysis.policyKey(options));
+      if (options.mode === 'automatic' && cached) this.bounds.set(i, paddedBounds(cached, options.margin));
+      this.dirty.add(i);
+    }
+    this.viewer.viewer.setAttribute('data-motero-prepared-pages', String(this.bounds.size));
+  }
   displayed(index, pageView) {
-    const bounds = this.bounds.get(index) || FULL;
+    const options = this.state.options;
+    if (options.mode === 'manual') {
+      return rotateReadingBounds(cropForPage(options.crops, index) || FULL, pageView.viewport.rotation);
+    }
+    const bounds = this.bounds.get(index) || this.preview?.[index % 2] || FULL;
     return rotateReadingBounds(bounds, pageView.viewport.rotation - (pageView.pdfPage?.rotate || 0));
   }
   async refresh(fit = false) {
@@ -381,28 +422,34 @@ export class PDFView {
       const indexes = [...new Set([current, ...visible])].filter(i => i >= 0 && i < this.viewer.pagesCount);
       const mode = this.state.options.mode;
       if (mode !== 'off') {
-        // Display the current page without waiting for a batch of neighbors.
-        for (const index of mode === 'manual' ? indexes : indexes.slice(0, 1)) {
-          if (this.bounds.has(index)) continue;
-          const bounds = await this.naturalBounds(index);
+        // A failed background measurement must not disable later pages.
+        if (mode === 'automatic' && indexes.includes(current) && !this.bounds.has(current)) {
+          let bounds;
+          try { bounds = await this.naturalBounds(current); }
+          catch (error) {
+            if (this.closed || generation !== this.generation) return;
+            Zotero.logError(error);
+            bounds = FULL;
+          }
           if (this.closed || generation !== this.generation) return;
-          this.bounds.set(index, bounds);
-          this.dirty.add(index);
+          this.bounds.set(current, bounds);
+          this.dirty.add(current);
         }
         if (this.viewer.currentPageNumber !== current + 1) {
           this.again = true;
           this.fitWanted ||= fit;
           return;
         }
+        if (!this.preview) this.prepareDocument(current);
         const changes = this.dirty.size || this.rescale || indexes.some(index => {
           const page = this.viewer.getPageView(index);
-          return this.bounds.has(index) && this.saved.get(page.div)?.viewport !== page.viewport;
+          return this.saved.get(page.div)?.viewport !== page.viewport;
         });
         if (changes || this.resetFrames || fit && this.autoFit) {
           const anchor = this.captureAnchor();
           const reset = this.resetFrames;
           if (reset) this.clearCrops();
-          if (fit) this.fit(current);
+          if (fit) this.fit();
           const changed = this.applyPages(indexes);
           if (reset || changed) this.restoreAnchor(anchor);
         }
@@ -436,7 +483,7 @@ export class PDFView {
     this.rescale = false;
     let changed = false;
     for (const index of indexes) {
-      if (!this.bounds.has(index)) continue;
+      if (!this.preview && !this.bounds.has(index)) continue;
       const page = waive(this.viewer.getPageView(index));
       if (!page?.div) continue;
       const { div, viewport } = page;
@@ -535,27 +582,48 @@ export class PDFView {
       if (current.has(page)) page.render();
     }
     for (const page of current) {
-      if (!bookmarks.has(page.pageIndex) || this.noteHooks.has(page) || typeof page._pushNote !== 'function') continue;
-      const original = page._pushNote;
-      const own = Object.hasOwn(page, '_pushNote');
-      const hook = drawingHook(this.win, (items, annotation) => {
-        const mark = waive(annotation);
-        if (this.closed || !isReaderBookmark(mark)) original.call(page, waive(items), mark);
-      });
-      page._pushNote = hook;
-      this.noteHooks.set(page, { original, hook, own });
-      page.render();
+      if (bookmarks.has(page.pageIndex)) this.hookNote(page, true);
     }
   }
-  fit(index) {
-    const p = this.viewer.getPageView(index);
-    if (!this.autoFit || !p?.viewport || !this.bounds.has(index)) return;
-    const b = this.displayed(index, p), c = this.viewer.container;
-    const w = p.viewport.width / this.viewer.currentScale;
-    const h = p.viewport.height / this.viewer.currentScale;
+  primeBookmark(index) {
+    for (const page of Array.from(this.view._pages || [], waive)) {
+      if (page.pageIndex === index) this.hookNote(page, false);
+    }
+    this.notePagesDirty = true;
+  }
+  hookNote(page, redraw) {
+    if (this.noteHooks.has(page) || typeof page._pushNote !== 'function') return;
+    const original = page._pushNote;
+    const own = Object.hasOwn(page, '_pushNote');
+    const hook = drawingHook(this.win, (items, annotation) => {
+      const mark = waive(annotation);
+      if (this.closed || !isReaderBookmark(mark)) original.call(page, waive(items), mark);
+    });
+    page._pushNote = hook;
+    this.noteHooks.set(page, { original, hook, own });
+    if (redraw) page.render();
+  }
+  fit() {
+    if (!this.autoFit) return;
+    const c = this.viewer.container;
+    const samples = getReadingSamples(this.viewer.pagesCount).map(index => {
+      const page = this.viewer.getPageView(index);
+      // The reference never depends on which pages have finished rendering.
+      const bounds = this.state.options.mode === 'manual' ? this.displayed(index, page)
+        : rotateReadingBounds(this.preview[index % 2], this.viewer.pagesRotation || 0);
+      return { index, width: page.viewport.width * (bounds[2] - bounds[0]) / this.viewer.currentScale,
+        height: page.viewport.height * (bounds[3] - bounds[1]) / this.viewer.currentScale };
+    });
+    const size = spreadSize(samples);
+    // Fitting can toggle a scrollbar, which itself fires ResizeObserver.
+    // Keep the larger gutter until the *outer* reader size changes.
+    const outer = [c.offsetWidth, c.offsetHeight].join(':');
+    if (this.fitArea?.outer !== outer) this.fitArea = { outer, width: Infinity, height: Infinity };
+    this.fitArea.width = Math.min(this.fitArea.width, c.clientWidth);
+    this.fitArea.height = Math.min(this.fitArea.height, c.clientHeight);
     const { scale } = getReadingFit({
-      mode: this.state.options.fit, reference: 'cropped-content', bounds: b,
-      width: c.clientWidth - 24, height: c.clientHeight - 24, pageWidth: w, pageHeight: h
+      mode: this.state.options.fit, reference: 'cropped-content', bounds: FULL,
+      width: this.fitArea.width - 24, height: this.fitArea.height - 24, pageWidth: size.width, pageHeight: size.height
     });
     this.settingScale = true;
     try { if (Math.abs(scale - this.viewer.currentScale) > .002) this.viewer.currentScaleValue = scale; }
@@ -581,7 +649,6 @@ export class PDFView {
     for (const [name, fn] of this.busHandlers) this.app.eventBus.off(name, fn);
     for (const corner of this.corners.values()) corner.remove();
     this.corners.clear();
-    this.detachAnnotationCopy?.();
     for (const [page, { original, hook, own }] of this.noteHooks) {
       if (waive(page._pushNote) !== waive(hook)) continue; // Another extension now owns it.
       if (own) page._pushNote = original; else delete page._pushNote;
