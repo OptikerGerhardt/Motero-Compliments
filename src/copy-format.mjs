@@ -5,6 +5,7 @@ export const quotes = { de: '„“', en: '“”', fr: '«»', guillemets: '»�
 export const fields = ['text', 'quote', 'comment', 'author', 'source', 'title', 'year', 'citationKey',
   'page', 'pageNumber', 'annotationLink', 'itemLink', 'pageLink'];
 export const defaultTemplate = '{{quote}} — [{{source}}]({{annotationLink}})';
+export const outlineTemplate = '[{{text}}]({{pageLink}})';
 export const headingTemplate = '[{{text}}]({{annotationLink}})';
 
 export function templateError(template) {
@@ -20,7 +21,7 @@ export function readCopySettings() {
   catch { return result; }
   if (!saved) return result;
   if (Object.hasOwn(quotes, saved.quotes)) result.quotes = saved.quotes;
-  for (const key of ['default', ...Object.keys(colors)]) {
+  for (const key of ['default', 'outline', ...Object.keys(colors)]) {
     const style = saved.colorQuotes?.[key];
     if (key !== 'default' && Object.hasOwn(quotes, style)) result.colorQuotes[key] = style;
     const value = saved.templates?.[key];
@@ -40,10 +41,11 @@ export function pageLink(book, index) {
 
 export function formatAnnotation(annotation, book, settings) {
   const { type, text, id, color, position } = annotation;
-  if (!['highlight', 'underline'].includes(type) || !text?.trim() || !id
+  const outline = type === 'outline';
+  if ((!outline && (!['highlight', 'underline'].includes(type) || !id)) || !text?.trim()
     || !Number.isInteger(position?.pageIndex) || position.pageIndex < 0) return null;
-  const key = color?.toLowerCase();
-  const template = settings.templates[key] || settings.templates.default;
+  const key = outline ? 'outline' : color?.toLowerCase();
+  const template = settings.templates[key] || (outline ? outlineTemplate : settings.templates.default);
   if (!template) return null;
   const [open = '', close = ''] = quotes[settings.colorQuotes?.[key] ?? settings.quotes];
   const page = pageLink(book, position.pageIndex);
@@ -52,7 +54,7 @@ export function formatAnnotation(annotation, book, settings) {
     author: book.author, title: book.title, year: book.year, citationKey: book.citationKey,
     source: book.author || book.title || 'PDF',
     page: annotation.pageLabel || position.pageIndex + 1, pageNumber: position.pageIndex + 1,
-    annotationLink: page + '&annotation=' + encodeURIComponent(id), pageLink: page,
+    annotationLink: outline ? page : page + '&annotation=' + encodeURIComponent(id), pageLink: page,
     itemLink: 'zotero://select/' + book.library + '/items/' + book.itemKey
   };
   // Only process the template. Text from the PDF can itself contain placeholders.
@@ -65,16 +67,14 @@ export function formatAnnotation(annotation, book, settings) {
 }
 
 // Reader numbers expanded nodes depth-first, counting even filtered-out siblings.
-export function outlineEntry(items, id) {
-  let index = 0;
-  function find(nodes) {
+export function outlineRows(items) {
+  const rows = [];
+  function collect(nodes) {
     for (const item of nodes || []) {
-      if (index++ === id) return item;
-      if (item.expanded && (item.matched !== false || item.childMatched !== false)) {
-        const child = find(item.items);
-        if (child) return child;
-      }
+      rows.push(item);
+      if (item.expanded && (item.matched !== false || item.childMatched !== false)) collect(item.items);
     }
   }
-  return find(items);
+  collect(items);
+  return rows;
 }

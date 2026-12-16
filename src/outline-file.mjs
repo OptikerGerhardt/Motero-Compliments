@@ -43,7 +43,7 @@ export async function snapshotOutlineSource(state) {
   return { path, digest: await fileDigest(path) };
 }
 
-export async function writeOutlineInPlace(state, source, entries, pageCount) {
+export async function writeOutlineInPlace(state, source, entries, pageCount, edit) {
   const { t } = state;
   async function checkSource() {
     if (await writablePath(state) !== source.path || await fileDigest(source.path) !== source.digest) {
@@ -54,7 +54,7 @@ export async function writeOutlineInPlace(state, source, entries, pageCount) {
   // Share the queue used by Zotero's own PDF edits, including page rotation.
   await Zotero.PDFWorker._enqueue(async () => {
     await checkSource();
-    const bytes = await buildOutline(state.rootURI, source.path, entries, { inPlace: true, pageCount });
+    const bytes = await buildOutline(state.rootURI, source.path, entries, { inPlace: true, pageCount, edit });
     const staged = await IOUtils.createUniqueFile(PathUtils.parent(source.path), '.motero-outline.tmp', 0o600);
     try {
       await IOUtils.write(staged, bytes, { flush: true });
@@ -79,6 +79,15 @@ export async function refreshAttachmentOutline(attachmentID) {
     if (!view) return;
     await view.initializedPromise;
     if (reader._isUninitialized || reader._isTabClosed || view._destroyed || waive(internal._primaryView) !== view) return;
+    // On some reader builds the view is initialized before PDF.js has
+    // assigned its document. setSidebarView would call getOutline2 on null.
+    const app = waive(view._iframeWindow?.PDFViewerApplication);
+    if (app) {
+      await app.initializedPromise;
+      if (!app.pdfDocument) await app.pdfLoadingTask?.promise;
+      if (view._destroyed || waive(internal._primaryView) !== view) return;
+      if (!app.pdfDocument) throw Error('Reopen the PDF to refresh its outline.');
+    }
     // Reload carries the previous outline forward. Invalidate the view's copy
     // and request the PDF's new outline through Zotero's native sidebar path.
     view.setOutline(null);

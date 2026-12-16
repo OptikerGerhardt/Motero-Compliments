@@ -41,8 +41,11 @@ die PDF-Seite und den Bibliothekseintrag. Andere Annotationstypen, gemischte Aus
 mit solchen Typen und einfache Textauswahlen kopiert Zotero wie gewohnt.
 
 In der **Gliederung** eine Überschrift mit Seitenziel rechts anklicken und
-**Überschrift als Markdown-Link kopieren** wählen. Das funktioniert auch bei
-deaktivierten Vorlagen.
+**Überschrift als Markdown-Link kopieren** wählen. Unter **Kopierregel für → Gliederung**
+kannst du dafür eine eigene Vorlage festlegen. Der Standard lautet
+`[{{text}}]({{pageLink}})`. Für einen Link mit Seitenzahl verwende etwa
+`[{{text}} · S. {{page}}]({{pageLink}})`. Diese Regel gilt auch bei deaktivierten
+Strg+C-Vorlagen. Bei einer eigenen Vorlage heißt der Menübefehl **Überschrift kopieren**.
 
 ## Bedienung
 
@@ -64,27 +67,34 @@ deaktivierten Vorlagen.
   aktivieren den jeweiligen Zuschnitt. Gespeicherte manuelle Rahmen bleiben beim
   Moduswechsel erhalten. **Zurücksetzen** löscht sie.
 - **Oben rechts im sichtbaren PDF-Ausschnitt hovern** zeigt den Lesezeichen-Schalter.
-  Die Vorschau und das gespeicherte Fähnchen hängen an der sichtbaren Blattoberkante.
-  Ein Rechtsklick öffnet neun Farben zum Setzen oder Umfärben eines Lesezeichens.
+  Die Vorschau zeigt nur den Umriss, die gespeicherte Fahne ist ausgefüllt.
+  Ein Rechtsklick öffnet neun Farben. Neue Lesezeichen übernehmen die zuletzt
+  gewählte Farbe dieses Zotero-Profils.
 - Der **Fähnchen-Tab rechts neben Outline** öffnet die Lesezeichen in Zoteros
   Sidebar: über die Lupe rechts filtern, direkt zur Seite springen und löschen. Gewöhnliche schwarze
   Notizen zählen nicht dazu. Zurück zu Outline/Annotationen/Vorschaubildern über
   deren unveränderte native Schaltflächen wechseln.
 
-- **Anmerkungsstil kopieren.** Wähle eine PDF-Annotation und drücke **Strg+C**
-  (macOS **⌘C**) oder wähle **Anmerkungsstil kopieren** im Annotationsmenü.
-  Wähle an den Zielannotationen **Farbe und Tags übernehmen**. Neue Tags ergänzen
-  vorhandene Tags. Bei Notizen bleibt der Lesezeichenstatus erhalten.
+- **Quick-Tags** stehen unter den Annotationsfarben. Zuerst kommen die farbigen
+  Tags der Bibliothek in Zotero-Reihenfolge als **#** mit Namen beim Darüberfahren.
+  Freie Plätze zeigen häufige Tags aus dem PDF. Es gibt bis zu neun Plätze.
+  Bei einer Textauswahl zuerst die Tags wählen, dann mit einer Farbe markieren.
+  Ein Rechtsklick auf eine vorhandene Annotation öffnet die Palette zum direkten
+  Ändern der Farbe und Tags. Weitere Zotero-Aktionen liegen unter **…**.
 
 Zuschnitt und Modi werden lokal pro Bibliothek und Anhang gespeichert.
 Lesezeichen sind normale Zotero-Notizannotationen mit `Bookmark ·` bzw.
 `Lesezeichen ·`, kompatibel mit Motero. Vorhandene Farben bleiben erhalten;
 schreibgeschützte Annotationen werden nicht verändert. Zotero übernimmt deren
-normale Synchronisierung. Der Originalanhang bleibt beim Export eines PDF-Inhaltsverzeichnisses unverändert.
+normale Synchronisierung. Beim Export einer separaten Kopie bleibt der Originalanhang unverändert.
 
-Der Desktop bereitet bis zu **12 Seiten voraus und 6 zurück** vor. Zwei Analyseaufgaben
-und ein 64-Seiten-Cache begrenzen die Last; sichtbare Seiten haben Vorrang. Nativer
-Reset Zoom und eigener Zoom bleiben wirksam, gespeicherte Rahmen bleiben erhalten.
+Manuelle Rahmen gelten sofort für das gesamte Dokument. Im Automatikmodus
+bekommen die Seiten zunächst einen vorläufigen Rahmen. Der Reader misst sichtbare
+Seiten zuerst, dann 12 voraus und 6 zurück und in Ruhe den Rest des Dokuments.
+Er speichert bis zu 512 gemessene Rahmen pro Dokument lokal. **Zoom zurücksetzen**
+verwendet bei zugeschnittener PDF eine gemeinsame Größe für beide Blattseiten.
+Bei Breitenanpassung zählt die breitere der beiden typischen Seiten. Für ungewöhnlich
+große Seiten kann man manuell herauszoomen.
 
 ## PDF-Inhaltsverzeichnis
 
@@ -108,13 +118,19 @@ folgenden Format erzeugen lassen.
 ```
 
 `page` zählt ab dem ersten PDF-Blatt, einschließlich Deckblatt. `level` ist
-optional und beginnt für Hauptkapitel bei `1`. Die Reihenfolge in der Datei
-bestimmt die Gliederung. Der Import unterstützt auch Gliederungs-JSON aus
-Coherent PDF mit `text`, `page` und `level` ab `0`. Er übernimmt daraus Titel,+PDF-Seiten und Ebenen. [Coherent-PDF-Format](https://www.coherentpdf.com/cpdfmanual/bookmarks/#list-bookmarks)
+optional und beginnt für Hauptkapitel bei `1`. Die Vorschau sortiert alle Quellen
+nach der physischen PDF-Seite, bei bekannten Positionen von oben nach unten. Der Import unterstützt auch Gliederungs-JSON aus
+Coherent PDF mit `text`, `page` und `level` ab `0`. Er übernimmt daraus Titel, PDF-Seiten und Ebenen. [Coherent-PDF-Format](https://www.coherentpdf.com/cpdfmanual/bookmarks/#list-bookmarks)
 
-**In dieser PDF speichern** hängt die neuen Einträge an die Gliederung des
-vorhandenen Zotero-Anhangs an und lädt sie im offenen Reader. Markierungen und
+**In dieser PDF speichern** fügt die neuen Einträge in die vorhandene Gliederung
+des Zotero-Anhangs ein und aktualisiert den offenen Reader. Markierungen und
 Notizen bleiben mit demselben Anhang verknüpft.
+
+Ein **Rechtsklick auf einen Gliederungseintrag** öffnet die Befehle für Titel,
+Ebene und Löschen. Mit **Strg+Klick** (macOS **⌘+Klick**) wählst du mehrere aus,
+mit **Strg+Umschalt+Klick** einen Bereich. Für mehrere Einträge kannst du die
+Ebene ändern oder alle ausgewählten Einträge löschen. Nicht ausgewählte
+Unterpunkte bleiben erhalten. Bestätigte Änderungen werden in die PDF geschrieben.
 
 Mit **PDF-Kopie speichern…** kannst du weiterhin eine separate Datei exportieren.
 Die Zotero-Annotationen bleiben am bestehenden Anhang.

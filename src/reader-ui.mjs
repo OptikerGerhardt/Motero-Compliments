@@ -23,6 +23,11 @@ export class ReaderUI {
     if (outline && !this.doc.getElementById('viewMoteroBookmarks')) this.attachSidebar(outline);
     if (this.search && !this.search.isConnected) this.doc.querySelector('.sidebar-toolbar .end')?.append(this.search);
     const end = this.doc.querySelector('.sidebar-toolbar .end');
+    const native = end?.querySelector('.search-box:not(.motero-search):not(.expanded) .magnifier svg');
+    if (native && this.search && native !== this.nativeSearch) {
+      this.nativeSearch = native;
+      this.search.querySelector('.magnifier').replaceChildren(native.cloneNode(true));
+    }
     if (outline && end && !this.outlineTool?.isConnected) {
       const text = this.state.t('PDF-Inhaltsverzeichnis erstellen', 'Create PDF outline');
       this.outlineTool = element(this.doc, 'button', undefined, { type: 'button', class: 'toolbar-button motero-outline-tool',

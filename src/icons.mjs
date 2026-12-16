@@ -24,7 +24,10 @@ export function icon(doc, name) {
     path('M2 10s3-5.5 8-5.5 8 5.5 8 5.5-3 5.5-8 5.5S2 10 2 10Zm10 0a2 2 0 1 1-4 0 2 2 0 0 1 4 0Z');
     if (name === 'exclude') path('M3 3l14 14');
   }
-  else if (name === 'search') { path('M8.5 2.625a5.875 5.875 0 1 0 0 11.75 5.875 5.875 0 0 0 0-11.75ZM13 13l5 5'); }
+  else if (name === 'search') path('M12.75 7.5C12.75 10.3995 10.3995 12.75 7.5 12.75C4.60051 12.75 2.25 10.3995 2.25 7.5C2.25 4.60051 4.60051 2.25 7.5 2.25C10.3995 2.25 12.75 4.60051 12.75 7.5ZM11.6331 12.5169C10.5097 13.4435 9.06986 14 7.5 14C3.91015 14 1 11.0899 1 7.5C1 3.91015 3.91015 1 7.5 1C11.0899 1 14 3.91015 14 7.5C14 9.06984 13.4435 10.5097 12.517 11.6331L19 18.1161L18.1162 19L11.6331 12.5169Z', 'currentColor');
+  else if (name === 'highlight') path('M2 2H14V14H2V2ZM1 1H2H14H15V2V14V15H14H2H1V14V2V1ZM13 13L8.75 3H7.25L3 13H4.62985L5.90485 10H10.0952L11.3702 13H13ZM8 5.07023L6.32985 9H9.67015L8 5.07023Z', 'currentColor', 'scale(1.25)');
+  else if (name === 'underline') path('M13 13L8.75 3H7.25L3 13H4.62985L5.90485 10H10.0952L11.3702 13H13ZM8 5.07023L6.32985 9H9.67015L8 5.07023ZM15 15V14H1V15H15Z', 'currentColor', 'scale(1.25)');
+  else if (name === 'delete') path('M3 3H17V17H3ZM7 7L13 13M13 7L7 13');
   else if (name === 'clear') path('M5 5l10 10M15 5 5 15');
   else throw Error('Unknown reader icon: ' + name);
   return svg;

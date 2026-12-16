@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { defaultTemplate, headingTemplate, formatAnnotation, outlineEntry, templateError } from '../src/copy-format.mjs';
+import { defaultTemplate, headingTemplate, formatAnnotation, outlineRows, templateError } from '../src/copy-format.mjs';
 import { listenForCopy } from '../src/reader-copy.mjs';
 
 const book = { library: 'library', attachmentKey: 'PDF12345', itemKey: 'BOOK6789',
@@ -44,8 +44,8 @@ test('outline lookup follows expanded branches, skips hidden subtrees and counts
   const root = [{ title: 'Same', items: [entry] },
     { matched: false, childMatched: false, expanded: true, items: [entry] },
     { title: 'Same', expanded: true, items: [entry] }];
-  assert.equal(outlineEntry(root, 3), entry);
-  assert.equal(outlineEntry(root, 4), undefined);
+  assert.equal(outlineRows(root)[3], entry);
+  assert.equal(outlineRows(root)[4], undefined);
 });
 
 test('copy keeps Zotero metadata and falls back atomically for a mixed selection or disabled setting', t => {
@@ -91,4 +91,11 @@ test('a color can inherit the template and change only quotation marks', () => {
   assert.match(formatAnnotation(mark, book, specific), /^«Ein Zitat»/);
   assert.match(formatAnnotation({ ...mark, color: '#000000' }, book, specific), /^„Ein Zitat“/);
   assert.match(formatAnnotation(mark, book, settings), /^„Ein Zitat“/);
+});
+
+test('outline headings have independent defaults, quote overrides and page destinations', () => {
+  const item = { type: 'outline', position: { pageIndex: 2 }, pageLabel: 'iii', text: 'Einleitung' };
+  assert.equal(formatAnnotation(item, book, settings), '[Einleitung](zotero://open-pdf/library/items/PDF12345?page=3)');
+  assert.equal(formatAnnotation(item, book, { ...settings, colorQuotes: { outline: 'fr' },
+    templates: { outline: '{{quote}} · {{page}} · {{author}}' } }), '«Einleitung» · iii · Klein');
 });

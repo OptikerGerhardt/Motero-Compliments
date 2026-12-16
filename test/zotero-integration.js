@@ -48,6 +48,19 @@ async function run() {
     const view = await wait(() => internal._primaryView?._iframeWindow?.PDFViewerApplication?.pdfDocument
       && internal._primaryView, 'PDF viewer');
     const win = view._iframeWindow, viewer = win.PDFViewerApplication.pdfViewer;
+    async function captureReader(name) {
+      try {
+        const chromeWindow = Zotero.getMainWindow();
+        const context = reader._iframe.browsingContext;
+        const bitmap = await context.currentWindowGlobal.drawSnapshot(null, 1, 'rgb(255,255,255)');
+        const canvas = chromeWindow.document.createElementNS('http://www.w3.org/1999/xhtml', 'canvas');
+        canvas.width = bitmap.width; canvas.height = bitmap.height;
+        canvas.getContext('2d').drawImage(bitmap, 0, 0); bitmap.close();
+        const bytes = Uint8Array.from(chromeWindow.atob(canvas.toDataURL('image/png').split(',')[1]), c => c.charCodeAt(0));
+        await IOUtils.write(TEST_ROOT + name, bytes);
+      }
+      catch (error) { checks.push('Screenshot unavailable: ' + String(error)); }
+    }
     const domEvent = (type, options = {}) => new reader._iframeWindow.Event(type,
       Components.utils.cloneInto({ bubbles: true, ...options }, reader._iframeWindow));
     const clickText = (container, text) => {
@@ -110,6 +123,8 @@ async function run() {
     ok(viewer.viewer.getAttribute('data-motero-analysis-worker') === 'true',
       'Raster analysis runs on the dedicated worker');
     await wait(() => viewer.viewer.getAttribute('data-motero-profile') === 'ready', 'deferred document profile');
+    ok(viewer.getPageView(viewer.pagesCount - 1).div.hasAttribute('data-motero-crop'),
+      'Last page has a crop preview before navigating there');
     ok(true, 'Global crop profiles refine the visible frame after first display');
     ok(!/^inset\(0px 0px 0px 0px\)$/.test(viewer.getPageView(0).div.style.clipPath), 'Automatic whole-page crop hides white margins');
     ok(!doc.querySelector('[role=alert]'), 'Whole-page fitting has no permission error');
@@ -152,6 +167,7 @@ async function run() {
     ok(true, 'Cropped content can be fitted to width');
     reader.navigate({ pageIndex: 0 }); await wait(() => viewer.currentPageNumber === 1, 'first page navigation');
     await wait(() => toggle(0), 'page toggle');
+    ok(win.getComputedStyle(toggle(0).querySelector('path')).fill === 'none', 'Hover flag uses an unfilled outline');
     ok(Number(win.getComputedStyle(toggle(0)).opacity) === 0, 'Unbookmarked toggle is invisible without hover or focus');
     toggle(0).click(); await wait(() => bookmarks().length === 1, 'create bookmark');
     ok(bookmarks()[0].type === 'note' && bookmarks()[0].color === '#000000', 'Bookmark is a native Motero-compatible black note');
@@ -203,41 +219,43 @@ async function run() {
     }, 'native page annotation renderer'));
     const display = Array.from(renderedPage._buildDisplayList(), value => Components.utils.waiveXrays(value));
     ok(display.filter(i => i.kind === 'noteIcon').length === 1, 'Native bookmark sticky-note icon is suppressed; ordinary black note is preserved');
-    const stylesMenu = Zotero.Reader._registeredListeners.find(entry => entry.type === 'createAnnotationContextMenu'
-      && entry.pluginID === 'motero-compliments@optikergerhardt');
-    ok(!!stylesMenu, 'Annotation context menu exposes style operations');
     const sourceStyle = internal._state.annotations.find(a => a.comment === 'Ordinary black note');
-    view._onAddAnnotation(Components.utils.cloneInto({
-      type: 'note', color: '#ffd400', comment: 'Style target', tags: [{ name: 'Existing target tag' }], pageLabel: '1',
-      sortIndex: '00000|000001|00100', position: { pageIndex: 0, rects: [[150, 505, 172, 527]] }
-    }, win), false);
-    const styleTarget = await wait(() => internal._state.annotations.find(a => a.comment === 'Style target'), 'style target');
-    const oldTarget = JSON.stringify(styleTarget.position);
-    internal.setSelectedAnnotations(Components.utils.cloneInto([sourceStyle.id], reader._iframeWindow));
-    await wait(() => internal._state.selectedAnnotationIDs.includes(sourceStyle.id), 'source annotation selection');
-    const copy = new win.KeyboardEvent('keydown', Components.utils.cloneInto({
-      key: 'c', ctrlKey: true, bubbles: true, cancelable: true
+    await Zotero.Tags.setColor(attachment.libraryID, 'Quick test', '#5fb236', 0);
+    view._onOpenAnnotationContextMenu(Components.utils.cloneInto({
+      ids: [sourceStyle.id], currentID: sourceStyle.id, view: true, x: 140, y: 180
     }, win));
-    win.document.body.dispatchEvent(copy);
-    const styleActions = [];
-    stylesMenu.handler({ reader, doc, params: { ids: [styleTarget.id] }, append: item => styleActions.push(item) });
-    const pasteStyle = styleActions.find(item => item.label === 'Paste annotation color and tags');
-    ok(!!pasteStyle, 'Copying a selected annotation makes its style available for pasting');
-    pasteStyle.onCommand();
-    const pasted = await wait(() => {
-      const current = internal._state.annotations.find(a => a.id === styleTarget.id);
-      return current?.color === '#000000' && current;
-    }, 'annotation color applied');
-    ok(pasted.comment === 'Style target' && pasted.type === 'note' && JSON.stringify(pasted.position) === oldTarget,
-      'Pasting style preserves the original annotation type, text and PDF coordinates');
-    ok(pasted.tags.some(tag => tag.name === 'Source style tag') && pasted.tags.some(tag => tag.name === 'Existing target tag'),
-      'Pasting annotation style adds source tags and keeps existing tags');
-    const storedStyle = await wait(() => {
-      const item = Zotero.Items.getByLibraryAndKey(attachment.libraryID, styleTarget.id);
-      return item?.annotationColor === '#000000' && item.getTags().some(tag => tag.tag === 'Source style tag');
-    }, 'annotation style persistence');
-    ok(storedStyle, 'Copied style persists through Zotero’s annotation database');
-    internal._annotationManager.deleteAnnotations(Components.utils.cloneInto([styleTarget.id], reader._iframeWindow));
+    const palette = await wait(() => doc.querySelector('.motero-palette'), 'compact annotation menu', 4000);
+    ok(palette.querySelectorAll('.motero-palette-colors button').length >= 8
+      && !palette.textContent.includes('Copy annotation style'), 'Native colors and no style clipboard commands');
+    const colorRow = palette.querySelector('.motero-palette-colors');
+    ok(colorRow.offsetHeight < 60 && palette.querySelectorAll('.motero-actions-row button').length >= 3,
+      'Palette places colors on one row above Motero actions');
+    const quick = palette.querySelector('.motero-quick-tags button');
+    ok(quick.title === 'Quick test', 'Library quick tags precede document tags');
+    await Zotero.Promise.delay(150);
+    await captureReader('/palette.png');
+    quick.click();
+    await wait(() => internal._state.annotations.find(a => a.id === sourceStyle.id)?.tags.some(tag => tag.name === 'Quick test'),
+      'set quick tag');
+    await wait(() => Zotero.Items.getByLibraryAndKey(attachment.libraryID, sourceStyle.id)?.getTags?.()
+      .some(tag => tag.tag === 'Quick test'), 'persist quick tag');
+    quick.click();
+    await wait(() => internal._state.annotations.find(a => a.id === sourceStyle.id)?.tags.length === 1,
+      'remove quick tag');
+    ok(true, 'Quick tag toggling retains existing tags');
+    internal.closeContextMenu();
+    internal._updateState(Components.utils.cloneInto({ primaryViewSelectionPopup: {
+      rect: [170, 140, 280, 160], annotation: { type: 'highlight', text: 'Quick selection', pageLabel: '1',
+        sortIndex: '00000|000002|00100', position: { pageIndex: 0, rects: [[130, 410, 229, 429]] } }
+    } }, reader._iframeWindow));
+    const selectTag = await wait(() => doc.querySelector('.selection-popup .motero-quick-tags button'), 'selection tags', 4000);
+    await Zotero.Promise.delay(150);
+    await captureReader('/selection.png');
+    selectTag.click();
+    doc.querySelector('.selection-popup .colors button').click();
+    const taggedSelection = await wait(() => internal._state.annotations.find(item => item.text === 'Quick selection'), 'tagged selection');
+    ok(taggedSelection.tags.some(tag => tag.name === 'Quick test'), 'Quick tag chosen before color persists on the new highlight');
+    internal._annotationManager.deleteAnnotations(Components.utils.cloneInto([taggedSelection.id], reader._iframeWindow));
     internal.toggleSidebar(true); tab.click();
     const panel = doc.getElementById('moteroBookmarksView');
     ok(tab.getAttribute('aria-selected') === 'true' && doc.body.classList.contains('motero-bookmarks-open'), 'Bookmark list opens as a native sidebar tab');
@@ -265,12 +283,12 @@ async function run() {
     ok(true, 'Bookmark sidebar jumps to the stored page');
     // Native Reset Zoom must retain ownership across resize/page activity.
     doc.getElementById('zoomAuto').click();
-    await wait(() => viewer.currentScaleValue === 'page-width', 'native Reset Zoom');
-    const resetValue = viewer.currentScaleValue;
+    await Zotero.Promise.delay(450);
+    const resetValue = viewer.currentScale;
     await Zotero.Promise.delay(400);
     internal.toggleSidebar(false); await Zotero.Promise.delay(200); internal.toggleSidebar(true);
     await Zotero.Promise.delay(400);
-    ok(viewer.currentScaleValue === resetValue, 'Native Reset Zoom survives sidebar resize without plugin refitting');
+    ok(Math.abs(viewer.currentScale - resetValue) < .01, 'Reset Zoom returns to the shared fit after sidebar resize');
     internal.zoomIn(); await Zotero.Promise.delay(200);
     const userScale = viewer.currentScale;
     reader.navigate({ pageIndex: 1 }); await wait(() => viewer.currentPageNumber === 2, 'page after manual zoom');
@@ -327,10 +345,18 @@ async function run() {
     ok(Math.abs(atCursor() - cursorPoint) < .01, 'Pointer zoom keeps the same point under the cursor');
     const savedManual = Zotero.Prefs.get(pref, true);
     doc.getElementById('zoomAuto').click();
-    await wait(() => viewer.currentScaleValue === 'page-width', 'Reset Zoom with manual crop');
+    await wait(() => viewer.currentScale < userScale + 1, 'Reset Zoom with manual crop');
     await Zotero.Promise.delay(350);
-    ok(viewer.currentScaleValue === 'page-width' && Zotero.Prefs.get(pref, true) === savedManual,
-      'Reset Zoom preserves manual crop frames and retains the native zoom value');
+    const manualScale = viewer.currentScale;
+    const wider = viewer.getPageView(1).viewport.width;
+    ok(Math.abs(wider - (viewer.container.clientWidth - 24)) < 3 && Zotero.Prefs.get(pref, true) === savedManual,
+      'Reset Zoom fits the wider even page while preserving manual crops ' + [wider, viewer.container.clientWidth, manualScale]);
+    reader.navigate({ pageIndex: 1 });
+    await wait(() => viewer.currentPageNumber === 2, 'even page after reset');
+    await Zotero.Promise.delay(300);
+    ok(Math.abs(viewer.currentScale - manualScale) < .001, 'No zoom jump across odd and even pages');
+    reader.navigate({ pageIndex: 0 });
+    await wait(() => viewer.currentPageNumber === 1, 'return to odd page');
     ok(JSON.stringify(bookmarks()[0].position) === storedPosition, 'Changing crop never rewrites bookmark annotation coordinates');
     viewer.pagesRotation = 90; await Zotero.Promise.delay(300);
     ok(viewer.getPageView(0).div.style.clipPath.includes('inset('), 'Crop and flag survive user view rotation');
@@ -456,17 +482,7 @@ async function run() {
     await openAppearance();
     const screenshotPopup = doc.querySelector('.appearance-popup');
     screenshotPopup.scrollTop = screenshotPopup.scrollHeight - screenshotPopup.clientHeight;
-    try {
-      const chromeWindow = Zotero.getMainWindow();
-      const context = reader._iframe.browsingContext;
-      const bitmap = await context.currentWindowGlobal.drawSnapshot(null, 1, 'rgb(255,255,255)');
-      const canvas = chromeWindow.document.createElementNS('http://www.w3.org/1999/xhtml', 'canvas');
-      canvas.width = bitmap.width; canvas.height = bitmap.height;
-      canvas.getContext('2d').drawImage(bitmap, 0, 0); bitmap.close();
-      const bytes = Uint8Array.from(chromeWindow.atob(canvas.toDataURL('image/png').split(',')[1]), c => c.charCodeAt(0));
-      await IOUtils.write(TEST_ROOT + '/native-reader.png', bytes);
-    }
-    catch (error) { checks.push('Screenshot unavailable: ' + String(error)); }
+    await captureReader('/native-reader.png');
     closeAppearance();
     await addon.disable();
     await wait(() => !doc.getElementById('viewMoteroBookmarks'), 'shutdown');
@@ -613,10 +629,10 @@ async function run() {
       { title: 'Imported detail', page: 5, level: 2 }
     ]);
     await wait(() => livePreview.children.length === 3 && !liveSave.save.disabled, 'imported outline is ready in the preview');
-    ok(livePreview.lastElementChild.style.marginInlineStart === '12px'
-      && livePreview.lastElementChild.querySelector('input').value === 'Imported detail'
+    ok(livePreview.children[1].style.marginInlineStart === '12px'
+      && livePreview.children[1].querySelector('input').value === 'Imported detail'
       && originalDigest === await IOUtils.computeHexDigest(outlinedPath, 'sha256'),
-      'Import appends the hierarchy to the preview and leaves the PDF intact until saving');
+      'Import sorts the hierarchy by page in the preview and leaves the PDF intact until saving');
     liveSave.save.click();
     const newChapter = await wait(() => liveInternal._state.outline?.find(entry => entry.title === 'Synthetic in-place chapter'),
       'new chapter in the already-open native outline');
@@ -636,13 +652,55 @@ async function run() {
       'The imported JSON hierarchy is embedded in the same PDF with the selected destinations');
     ok(liveReader._item.id === outlined.id && await outlined.getFilePathAsync() === outlinedPath && livePDF.numPages === viewer.pagesCount,
       'In-place saving retains the attachment ID, path and PDF pages');
-    const retained = outlined.getAnnotations().find(item => item.key === nativeNote.key);
-    ok(retained && noteState(retained) === savedNote && liveInternal._state.annotations.some(item => item.id === nativeNote.key),
+    const retained = await wait(() => outlined.getAnnotations().find(item => item.key === nativeNote.key),
+      'original Zotero annotation after reload', 6000);
+    await wait(() => liveInternal._state.annotations.some(item => item.id === nativeNote.key),
+      'Zotero note visible after reader reload', 6000);
+    ok(noteState(retained) === savedNote,
       'The same Zotero note, text, color, position and tags remain in the open attachment');
     const storage = Zotero.Sync.Storage.Local;
     await storage.checkForUpdatedFiles(outlined.libraryID, [outlined.id]);
     ok(outlined.attachmentSyncState === storage.SYNC_STATE_TO_UPLOAD,
       'Zotero local file sync detects the updated PDF');
+
+    const titleRow = text => Array.from(liveDoc.querySelectorAll('.outline-view .title')).find(node => node.textContent === text);
+    const trigger = (node, type, options) => {
+      const win = liveReader._iframeWindow;
+      node.dispatchEvent(new win.MouseEvent(type, Components.utils.cloneInto({
+        bubbles: true, cancelable: true, ...options
+      }, win)));
+    };
+    const headingCommand = async (target, label) => {
+      trigger(target, 'contextmenu', { button: 2 });
+      const action = await wait(() => Array.from(liveReader._popupset.querySelectorAll('menuitem')).find(item =>
+        item.getAttribute('label') === label && item.parentElement?.state === 'open'), label, 4000);
+      action.parentElement.activateItem(action);
+      return wait(() => liveDoc.querySelector('.motero-heading-editor[open]'), 'open heading editor', 4000);
+    };
+    const single = await headingCommand(await wait(() => titleRow('Synthetic in-place chapter'), 'new heading row'), 'Edit title and level…');
+    single.querySelector('input[type=text]').value = 'Renamed section';
+    clickText(single, 'Save to PDF');
+    await wait(() => titleRow('Renamed section'), 'persist rename', 8000);
+    ok(liveInternal._state.outline.find(entry => entry.title === 'Renamed section').location.position.pageIndex === 5,
+      'Right-click rename preserves the original destination');
+    trigger(titleRow('Synthetic chapter'), 'pointerdown', { ctrlKey: true });
+    trigger(titleRow('Renamed section'), 'pointerdown', { ctrlKey: true, shiftKey: true });
+    const range = [...liveDoc.querySelectorAll('.outline-view .item[data-id]')];
+    const start = range.findIndex(row => row.parentElement.getAttribute('aria-label') === 'Synthetic chapter');
+    const end = range.findIndex(row => row.parentElement.getAttribute('aria-label') === 'Renamed section');
+    ok(end - start >= 2 && liveDoc.querySelectorAll('.motero-selected').length === end - start + 1
+      && range.slice(start, end + 1).every(row => row.classList.contains('motero-selected')),
+      'Ctrl and Ctrl+Shift select the full range of native headings');
+    for (const row of range.slice(start, end)) {
+      if (row.parentElement.getAttribute('aria-label') !== 'Imported overview') trigger(row, 'pointerdown', { ctrlKey: true });
+    }
+    ok(liveDoc.querySelectorAll('.motero-selected').length === 2, 'Ctrl-click deselects individual headings in a range');
+    const batch = await headingCommand(titleRow('Renamed section'), 'Delete (2)…');
+    clickText(batch, 'Delete');
+    await wait(() => !titleRow('Renamed section') && titleRow('Imported detail'), 'batch removal', 8000);
+    ok(liveInternal._state.outline.some(entry => entry.title === 'Imported detail') &&
+      noteState(outlined.getAnnotations().find(item => item.key === nativeNote.key)) === savedNote,
+      'Batch deletion promotes remaining children and retains Zotero annotations');
 
     const stale = await openLiveOutlineEditor('Synthetic stale edit');
     await wait(() => !stale.save.disabled, 'capture the source before an external edit');
@@ -675,6 +733,9 @@ async function run() {
         outline: !!r._iframeWindow?.document?.getElementById('viewOutline'),
         moteroStyles: r._iframeWindow?.document?.querySelectorAll('[data-motero-style]').length,
         page: r._internalReader?._primaryView?._iframeWindow?.PDFViewerApplication?.pdfViewer?.currentPageNumber,
+        frames: r._internalReader?._primaryView?._iframeWindow?.PDFViewerApplication?.pdfViewer?.viewer.getAttribute('data-motero-prepared-pages'),
+        profile: r._internalReader?._primaryView?._iframeWindow?.PDFViewerApplication?.pdfViewer?.viewer.getAttribute('data-motero-profile'),
+        alert: r._iframeWindow?.document.querySelector('[role=alert]')?.textContent,
         scale: r._internalReader?._primaryView?._iframeWindow?.PDFViewerApplication?.pdfViewer?.currentScaleValue,
         status: r._iframeWindow?.document?.querySelector('[role=alert]')?.textContent })),
       listeners: Zotero.Reader._registeredListeners.map(x => ({ type: x.type, pluginID: x.pluginID })) };
@@ -708,7 +769,7 @@ async function checkMarkdownCopy({ reader, attachment, win, view, internal, doc,
   ok(preview.textContent.startsWith('[The art of reading](zotero://open-pdf/'), 'Gray uses only the linked text');
   colors.value = '#5fb236';
   change(colors);
-  ok(colors.options.length === 10 && colors.selectedOptions[0].textContent.includes('Default'),
+  ok(colors.options.length === 11 && colors.selectedOptions[0].textContent.includes('Default'),
     'Copy editor shows inheritance and all nine colors');
   quotation.value = 'fr';
   change(quotation);
@@ -721,6 +782,11 @@ async function checkMarkdownCopy({ reader, attachment, win, view, internal, doc,
   ok(template.getAttribute('aria-invalid') === 'true' && colors.disabled, 'An unknown variable cannot be saved');
   template.value = '{{quote}} — [{{author}}]({{itemLink}}) {{citationKey}}';
   template.dispatchEvent(new preferences.Event('input'));
+  colors.value = 'outline';
+  change(colors);
+  template.value = '[{{text}}]({{pageLink}}) · {{pageNumber}}';
+  template.dispatchEvent(new preferences.Event('input'));
+  ok(preview.textContent.endsWith('?page=7) · 7'), 'Outline template has its own live preview');
   clickText(dialog, 'Save');
   await wait(() => !dialog.isConnected, 'copy settings saved', 3000);
   settingsButton.click();
@@ -763,11 +829,11 @@ async function checkMarkdownCopy({ reader, attachment, win, view, internal, doc,
   const title = await wait(() => doc.querySelector('.outline-view .children .title'), 'nested outline row', 5000);
   title.dispatchEvent(new reader._iframeWindow.MouseEvent('contextmenu',
     Components.utils.cloneInto({ bubbles: true, cancelable: true }, reader._iframeWindow)));
-  const copyHeading = await wait(() => reader._popupset.querySelector('menuitem[label="Copy heading as Markdown link"]'),
+  const copyHeading = await wait(() => reader._popupset.querySelector('menuitem[label="Copy heading"]'),
     'heading copy menu', 3000);
   await wait(() => copyHeading.parentElement?.state === 'open', 'menu open', 3000);
   copyHeading.parentElement.activateItem(copyHeading);
   await wait(() => clipboard()?.startsWith('[Chapter]'), 'menu command writes a heading link', 3000);
-  ok(clipboard() === '[Chapter](zotero://open-pdf/library/items/' + attachment.key + '?page=3)',
+  ok(clipboard() === '[Chapter](zotero://open-pdf/library/items/' + attachment.key + '?page=3) · 3',
     'The native outline menu copies the clicked nested heading and its physical page');
 }

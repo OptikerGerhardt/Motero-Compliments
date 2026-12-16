@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.5.0
+
+- Apply manual crops to all pages immediately. Preview automatic frames throughout the document and refine them in the background. Fit to the wider typical page across odd and even pages, including Reset Zoom.
+- Sort combined outline suggestions by PDF page, improve heading detection in narrow columns and add an independent heading copy template in Cite.
+- Edit heading titles and levels from the outline. Select multiple headings with Ctrl and Shift to change their level or delete them together. Preserve unselected descendants.
+- Remember the last bookmark color, outline the hover flag, suppress the transient note icon and match the native sidebar search icon.
+- Add quick tags below colors in both annotation palettes. Replace the style clipboard commands with direct color and tag controls. Keep additional Zotero commands under More.
+
 ## 0.4.1
 
 - Align the outline button with search, use the same top-aligned Motero flag for preview and saved bookmarks, and offer nine colors in the bookmark menu and outline filter.

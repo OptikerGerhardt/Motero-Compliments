@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { PDFView } from '../src/pdf.mjs';
+import { PDFView, spreadSize } from '../src/pdf.mjs';
 
 // PDFView normally runs in Zotero's privileged compartment.
 globalThis.Components = { utils: { waiveXrays: value => value } };
@@ -125,4 +125,22 @@ test('refresh keeps an external bookmark corner disabled in an editable library'
   mark.isExternal = false;
   view.updateBookmarks([0]);
   assert.equal(button.disabled, false);
+});
+
+test('fit uses the wider of the two typical cropped widths, ignoring an oversized cover', () => {
+  const samples = [950, 510, 420, 510, 420, 510].map((width, index) => ({ index, width, height: 800 }));
+  assert.deepEqual(spreadSize(samples), { width: 510, height: 800 });
+});
+
+test('manual spread frames reach distant pages synchronously, including rotation', () => {
+  const { view, pages } = harness(600);
+  view.state.options = { mode: 'manual', crops: { odd: [.2,.1,.8,.9], even: [.1,.1,.9,.9] } };
+  view.analysis = {};
+  delete view.displayed;
+  pages[598].viewport.rotation = 90;
+  view.prepareDocument(0);
+  view.applyPages([0]);
+  assert.equal(view.saved.size, 600);
+  assert.equal(view.saved.get(pages[598].div).trims[0], 40);
+  assert.equal(view.saved.get(pages[599].div).trims[3], 10);
 });

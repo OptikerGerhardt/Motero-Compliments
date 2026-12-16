@@ -115,3 +115,48 @@ test('updating the source PDF rejects digital signatures and a mismatched page c
   await assert.rejects(appendOutline(signed, entries, { inPlace: true, pageCount: 1 }), { code: 'SIGNED_PDF' });
   assert.ok(await appendOutline(signed, entries), 'saving a separate copy remains available');
 });
+
+test('insert by page, rename, batch demote and delete with promotion, preserving PDF targets', async () => {
+  const doc = await PDFDocument.create();
+  for (let i = 0; i < 6; i++) doc.addPage();
+  let bytes = await appendOutline(await doc.save(), [
+    { title: 'A', pageIndex: 0, level: 1 }, { title: 'C', pageIndex: 4, level: 1, x: 30, y: 460 },
+    { title: 'D', pageIndex: 5, level: 1 }
+  ]);
+  bytes = await appendOutline(bytes, [{ title: 'B', pageIndex: 2, level: 1 }]);
+  const rows = ['A','B','C'].map((title, i) => ({ title, level: 1, pageIndex: i * 2, selected: i === 1 }));
+  rows.push({ title: 'D', pageIndex: 5, level: 1, selected: false });
+  const edit = changes => appendOutline(bytes, [], { pageCount: 6, inPlace: true, edit: { rows, ...changes } });
+  await assert.rejects(edit({ rows: rows.slice(1), remove: true }), /changed/);
+  bytes = await edit({ title: 'Überblick' });
+  rows[1].title = 'Überblick';
+  rows[2].selected = true;
+  bytes = await edit({ level: 2 });
+  rows[1].level = rows[2].level = 2;
+  rows[0].selected = true;
+  rows[2].selected = false;
+  rows[3].selected = true;
+  bytes = await edit({ remove: true });
+  const result = await PDFDocument.load(bytes);
+  const name = PDFName.of;
+  const root = result.catalog.lookup(name('Outlines'), PDFDict);
+  const last = root.lookup(name('First'), PDFDict);
+  assert.equal(root.lookup(name('Count'), PDFNumber).asNumber(), 1);
+  assert.equal(last.lookup(name('Title'), PDFHexString).decodeText(), 'C');
+  assert.equal(last.lookup(name('Dest'), PDFArray).lookup(3, PDFNumber).asNumber(), 460);
+  assert.equal(last.has(name('Prev')), false);
+  bytes = await edit({ rows: [{ ...rows[2], level: 1, selected: true }], remove: true });
+  assert.equal((await PDFDocument.load(bytes)).catalog.has(name('Outlines')), false);
+});
+
+test('editing a visible level accounts for Zotero hiding a PDF wrapper', async () => {
+  const doc = await PDFDocument.create();
+  doc.addPage();
+  const bytes = await appendOutline(await doc.save(), ['Book', 'A', 'B', 'C'].map((title, i) =>
+    ({ title, level: i ? 2 : 1, pageIndex: 0 })));
+  const rows = ['A', 'B', 'C'].map(title => ({ title, pageIndex: 0, level: 1, selected: title === 'B' }));
+  const result = await PDFDocument.load(await appendOutline(bytes, [], { edit: { rows, level: 2 } }));
+  const first = node => node.lookup(PDFName.of('First'), PDFDict);
+  const wrapper = first(result.catalog.lookup(PDFName.of('Outlines'), PDFDict));
+  assert.equal(first(first(wrapper)).lookup(PDFName.of('Title'), PDFHexString).decodeText(), 'B');
+});

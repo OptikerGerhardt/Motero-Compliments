@@ -36,3 +36,12 @@ test('body text, marginalia, footers, table of contents and empty pages are excl
     .map((text, index) => row(text, 80 + index * 60, 16)), 2, viewport);
   assert.deepEqual(scan.entries(20), []);
 });
+
+test('short lines supply a body baseline, centered headings survive and a plain contents list is skipped', () => {
+  const scan = new HeadingScan();
+  const lines = body.map(line => ({ ...line, text: 'Short body text.' }));
+  scan.add([{ ...row('Ergebnisse', 110), rect: [.36, .1375, .64, .1525] }, ...lines, row('Details', 402, 16)], 0, viewport);
+  scan.add(['1 Einleitung 4','2 Hinweise 7','3 Analyse 13','4 Diskussion 17']
+    .map((text, i) => row(text, 80 + i * 50, 16)), 1, viewport);
+  assert.deepEqual(scan.entries(20).map(item => item.title), ['Ergebnisse', 'Details']);
+});
