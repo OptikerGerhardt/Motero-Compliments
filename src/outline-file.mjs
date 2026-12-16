@@ -43,7 +43,7 @@ export async function snapshotOutlineSource(state) {
   return { path, digest: await fileDigest(path) };
 }
 
-export async function writeOutlineInPlace(state, source, entries, pageCount) {
+export async function writeOutlineInPlace(state, source, entries, pageCount, edit) {
   const { t } = state;
   async function checkSource() {
     if (await writablePath(state) !== source.path || await fileDigest(source.path) !== source.digest) {
@@ -54,7 +54,7 @@ export async function writeOutlineInPlace(state, source, entries, pageCount) {
   // Share the queue used by Zotero's own PDF edits, including page rotation.
   await Zotero.PDFWorker._enqueue(async () => {
     await checkSource();
-    const bytes = await buildOutline(state.rootURI, source.path, entries, { inPlace: true, pageCount });
+    const bytes = await buildOutline(state.rootURI, source.path, entries, { inPlace: true, pageCount, edit });
     const staged = await IOUtils.createUniqueFile(PathUtils.parent(source.path), '.motero-outline.tmp', 0o600);
     try {
       await IOUtils.write(staged, bytes, { flush: true });

@@ -1,5 +1,5 @@
 import { colors } from './colors.mjs';
-import { copyPref, fields, formatAnnotation, readCopySettings, templateError } from './copy-format.mjs';
+import { copyPref, fields, outlineTemplate, formatAnnotation, readCopySettings, templateError } from './copy-format.mjs';
 
 function openEditor(doc, t) {
   const settings = readCopySettings();
@@ -43,6 +43,7 @@ function openEditor(doc, t) {
   }
   const colorOptions = { default: t('Standard', 'Default') };
   for (const [value, names] of Object.entries(colors)) colorOptions[value] = t(...names);
+  colorOptions.outline = t('Gliederung', 'PDF outline');
   const color = select(t('Kopierregel für', 'Copy rule for'), colorOptions);
   const own = t('Eigene Regel', 'Custom rule');
   const inherit = t('Standard verwenden', 'Use default');
@@ -110,7 +111,7 @@ function openEditor(doc, t) {
     save.disabled = color.disabled = invalid;
     preview.textContent = invalid ? t('Vorlage und Platzhalter prüfen.', 'Check the template and its placeholders.')
       : formatAnnotation({
-        type: 'highlight', id: 'MARK1234', color: color.value, position: { pageIndex: 6 }, pageLabel: '5',
+        type: key === 'outline' ? 'outline' : 'highlight', id: 'MARK1234', color: color.value, position: { pageIndex: 6 }, pageLabel: '5',
         text: t('Die Kunst des Lesens', 'The art of reading'), comment: t('Mein Kommentar', 'My comment')
       }, {
         author: 'Müller', title: 'Lesen', citationKey: 'mueller2024', year: '2024',
@@ -122,8 +123,15 @@ function openEditor(doc, t) {
     inheritQuote.hidden = base;
     quote.value = base ? settings.quotes : settings.colorQuotes[color.value] || '';
     template.value = settings.templates[color.value] || '';
-    template.placeholder = base ? '' : settings.templates.default;
-    hint.textContent = base
+    const outline = color.value === 'outline';
+    template.placeholder = base ? '' : outline ? outlineTemplate : settings.templates.default;
+    for (const button of insert.children) {
+      button.hidden = outline && ['{{comment}}', '{{annotationLink}}'].includes(button.textContent);
+    }
+    hint.textContent = outline
+      ? t('Rechtsklick auf eine Überschrift. {{text}} ist der Titel, {{pageLink}} führt zur PDF-Seite.',
+        'Right-click a heading. {{text}} is the heading and {{pageLink}} opens its PDF page.')
+      : base
       ? t('Farbe wählen, Regel bearbeiten und zur nächsten Farbe wechseln. Speichern übernimmt alle Regeln.', 'Choose a color, edit its rule and switch colors. Save applies all rules.')
       : t('Leer lassen, um die Standardvorlage zu verwenden.', 'Leave blank to use the default template.');
     update();

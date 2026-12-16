@@ -217,6 +217,7 @@ export function openOutlineEditor(state) {
   function add(found) {
     const available = MAX_OUTLINE_ENTRIES - entries.length;
     entries.push(...found.slice(0, available));
+    entries.sort((a, b) => a.pageIndex - b.pageIndex || (b.y ?? Infinity) - (a.y ?? Infinity));
     status.textContent = found.length ? entries.length + t(' Einträge', ' entries')
       : t('Keine passenden Einträge gefunden', 'No matching entries found');
     render();
@@ -236,4 +237,72 @@ export function openOutlineEditor(state) {
     if (dialog.open) status.textContent = save.title;
   });
   else save.title = t('Die PDF ist hier schreibgeschützt.', 'The PDF is read-only here.');
+}
+
+export async function editHeadings(state, rows, remove) {
+  const { doc, t } = state;
+  const pageCount = state.activeView().viewer.pagesCount;
+  const source = await snapshotOutlineSource(state);
+  if (state.closed) return;
+  const selected = rows.filter(row => row.selected);
+  const single = selected.length === 1;
+  const dialog = element(doc, 'dialog', undefined, { class: 'motero-crop-editor motero-heading-editor' });
+  const title = remove ? t('Aus der PDF-Gliederung löschen?', 'Delete from the PDF outline?') :
+    t('PDF-Gliederung bearbeiten', 'Edit PDF outline');
+  dialog.append(element(doc, 'h2', title));
+  if (remove || !single) {
+    dialog.append(element(doc, 'p', selected.slice(0, 3).map(row => row.title).join(' · ')
+      + (selected.length > 3 ? ' … (' + selected.length + ')' : '')));
+  }
+  if (remove) dialog.append(element(doc, 'p', t('Nicht ausgewählte Unterpunkte bleiben erhalten.',
+    'Unselected subheadings will be kept.')));
+  const field = (text, attrs) => {
+    const label = element(doc, 'label', text);
+    const input = element(doc, 'input', undefined, attrs);
+    label.append(input);
+    dialog.append(label);
+    return input;
+  };
+  const name = !remove && single && field(t('Titel', 'Title'), { type: 'text', value: selected[0].title, maxlength: '240' });
+  const level = !remove && field(t('Ebene', 'Level'), { type: 'number', min: '1', max: '6', value: selected[0].level });
+  const status = element(doc, 'div', '', { role: 'status' });
+  const actions = element(doc, 'footer');
+  const cancel = element(doc, 'button', t('Abbrechen', 'Cancel'));
+  const save = element(doc, 'button', remove ? t('Löschen', 'Delete') : t('In PDF speichern', 'Save to PDF'));
+  actions.append(cancel, save);
+  dialog.append(status, actions);
+  cancel.addEventListener('click', () => dialog.close());
+  dialog.addEventListener('cancel', event => { if (save.disabled) event.preventDefault(); });
+  save.addEventListener('click', async () => {
+    if (save.disabled) return;
+    if ((name && !name.value.trim()) || (level && (!level.value || !level.checkValidity()))) {
+      status.textContent = t('Titel und Ebene prüfen.', 'Check the title and level.');
+      return;
+    }
+    const edit = { rows, remove };
+    if (name && name.value !== selected[0].title) edit.title = name.value;
+    if (level && (!single || Number(level.value) !== selected[0].level)) edit.level = Number(level.value);
+    if (edit.level > 1 + (rows[rows.indexOf(selected[0]) - 1]?.level || 0)) {
+      status.textContent = t('Für diese Ebene fehlt eine übergeordnete Überschrift.',
+        'There is no preceding parent heading for this level.');
+      return;
+    }
+    cancel.disabled = save.disabled = true;
+    try {
+      await writeOutlineInPlace(state, source, [], pageCount, edit);
+      dialog.close();
+      await refreshAttachmentOutline(state.reader._item.id);
+    }
+    catch (error) {
+      if (!dialog.open) state.error(error);
+      else {
+        status.textContent = String(error.message || error);
+        cancel.disabled = save.disabled = false;
+      }
+    }
+  });
+  dialog.addEventListener('close', () => { state.dialogs.delete(dialog); dialog.remove(); }, { once: true });
+  doc.body.append(dialog);
+  state.dialogs.add(dialog);
+  dialog.showModal();
 }
