@@ -79,6 +79,15 @@ export async function refreshAttachmentOutline(attachmentID) {
     if (!view) return;
     await view.initializedPromise;
     if (reader._isUninitialized || reader._isTabClosed || view._destroyed || waive(internal._primaryView) !== view) return;
+    // On some reader builds the view is initialized before PDF.js has
+    // assigned its document. setSidebarView would call getOutline2 on null.
+    const app = waive(view._iframeWindow?.PDFViewerApplication);
+    if (app) {
+      await app.initializedPromise;
+      if (!app.pdfDocument) await app.pdfLoadingTask?.promise;
+      if (view._destroyed || waive(internal._primaryView) !== view) return;
+      if (!app.pdfDocument) throw Error('Reopen the PDF to refresh its outline.');
+    }
     // Reload carries the previous outline forward. Invalidate the view's copy
     // and request the PDF's new outline through Zotero's native sidebar path.
     view.setOutline(null);
