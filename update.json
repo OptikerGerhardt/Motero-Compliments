@@ -56,6 +56,17 @@
               "strict_max_version": "10.*"
             }
           }
+        },
+        {
+          "version": "0.5.0",
+          "update_link": "https://github.com/OptikerGerhardt/Motero-Compliments/releases/download/v0.5.0/motero-compliments-0.5.0.xpi",
+          "update_hash": "sha256:d36841f2874caf420a063cdd04e0fb4be2a5c70fe09d9cfb96682019c6bba3b0",
+          "applications": {
+            "zotero": {
+              "strict_min_version": "7.0",
+              "strict_max_version": "10.*"
+            }
+          }
         }
       ]
     }

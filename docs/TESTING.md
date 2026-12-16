@@ -1,3 +1,30 @@
+# Verifikation für 0.5.0
+
+Getestet unter Linux x86_64 mit Zotero Desktop 10.0.10 in isolierten Profilen.
+Die Testdateien mit 64 und 500 Seiten stammen aus dem lokalen PDF-Generator.
+Der Durchlauf mit 64 Seiten bestand 131 native Prüfungen.
+Die 189 Node-Tests umfassen unter anderem beide Blattbreiten, ein übergroßes
+Deckblatt, den lokalen Cache, Gliederungsziele und ausgeblendete PDF-Wurzelknoten.
+
+- Die letzte Seite hat bereits vor dem ersten Sprung einen Rahmen. Bei
+  unterschiedlichem Zuschnitt passt Reset Zoom die breitere Seite ein.
+  Schnelle Seitensprünge, eigener Zoom und die Position unter dem Mauszeiger
+  sind im nativen Test abgedeckt.
+- Die Quick-Tags wurden bei Textauswahl und Rechtsklick getestet. Die
+  Screenshots aus dem Testprofil zeigen Farben, Tags und Werkzeuge in eigenen
+  Zeilen. Das gespeicherte Lesezeichen bleibt eine Zotero-Notiz. Die native
+  Zeichenliste enthält das Symbol einer gewöhnlichen Notiz und keine zweite
+  Notiz für das Fähnchen.
+- Der Test öffnet die Kopiervorlagen unter Zitieren, kopiert eine Überschrift,
+  mischt Quellen im Editor und öffnet die gespeicherte Gliederung wieder.
+  Die Tests prüfen Titel, Hierarchie, Ziele, Anhang-ID, Zotero-Annotationen,
+  Schreibschutz und eine während der Bearbeitung ausgetauschte Datei.
+
+Die private PDF, andere Betriebssysteme, Android-Hardware und der Abgleich
+mit einem Live-Konto wurden nicht getestet. Die Erkennung benötigt eine
+Textschicht und kann Überschriften übersehen. Der öffentliche Update-Test
+von 0.4.1 erfolgt nach Veröffentlichung mit dem unveränderten alten XPI.
+
 # Verifikation für 0.4.1
 
 Zotero 10.0.10 unter Linux x86_64. Der Reader-Stand aus PR #39 bestand 184
