@@ -12,7 +12,7 @@ export function quickTags(colored, annotations) {
     }
   }
   for (const [name] of [...usage].sort((a, b) => b[1] - a[1])) available.set(name, {});
-  return [...available].filter(([name]) => name.trim() && !/^(bookmark|lesezeichen)$/i.test(name.trim())).slice(0, 9);
+  return [...available].filter(([name]) => name.trim() && !/^(bookmark|lesezeichen)$/i.test(name.trim()));
 }
 
 const has = (annotation, name) => annotation.tags?.some(tag => tag.name === name);
@@ -91,25 +91,61 @@ function addActions(state, menu, groups, items) {
       title: t('Weitere Aktionen', 'More actions'), 'aria-label': t('Weitere Aktionen', 'More actions') });
     more.addEventListener('click', () => {
       more.setAttribute('aria-expanded', String(menu.classList.toggle('motero-expanded')));
-      position(menu);
+      menu.reposition?.();
     });
-    actions.append(more);
+    actions.lastElementChild.before(more);
   }
   menu.classList.add('motero-compact');
   menu.append(actions);
 }
 
-function position(menu) {
+function anchor(state, item) {
+  const internal = state.internal;
+  const primary = internal._lastViewPrimary !== false;
+  const sdt = primary ? internal._primarySDTView : internal._secondarySDTView;
+  const view = sdt || (primary ? internal._primaryView : internal._secondaryView);
+  const frame = view?._iframe?.getBoundingClientRect();
+  if (!frame) return null;
+  try {
+    let box;
+    if (sdt) {
+      const r = sdt.toDisplayedRange(item.position)?.getBoundingClientRect();
+      if (r) box = [r.left, r.top, r.right, r.bottom];
+    }
+    else box = view.getClientRectForPopup(item.position);
+    if (!box || box[3] < 0 || box[1] > frame.height) return null;
+    return { x: frame.left + (box[0] + box[2]) / 2, top: frame.top + box[1], bottom: frame.top + box[3] };
+  }
+  catch { return null; }
+}
+
+function position(menu, target) {
   const win = menu.ownerDocument.defaultView;
-  win.requestAnimationFrame(() => {
+  const tip = element(menu.ownerDocument, 'div', '', { class: 'motero-palette-pointer' });
+  menu.after(tip);
+  menu.reposition = () => win.requestAnimationFrame(() => {
     if (!menu.isConnected) return;
     const rect = menu.getBoundingClientRect();
-    menu.style.left = Math.max(0, Math.min(rect.left, win.innerWidth - rect.width)) + 'px';
-    menu.style.top = Math.max(0, Math.min(rect.top, win.innerHeight - rect.height)) + 'px';
+    const above = target && target.bottom + 9 + rect.height > win.innerHeight && target.top > win.innerHeight - target.bottom;
+    const x = target ? target.x - rect.width / 2 : rect.left;
+    const y = target ? (above ? target.top - rect.height - 9 : target.bottom + 9) : rect.top;
+    const left = Math.max(2, Math.min(x, win.innerWidth - rect.width - 2));
+    const top = Math.max(6, Math.min(y, win.innerHeight - rect.height - 6));
+    // React sets inline click coordinates after the initial layout pass.
+    menu.style.setProperty('--motero-left', left + 'px');
+    menu.style.setProperty('--motero-top', top + 'px');
+    tip.hidden = !target;
+    if (!target) return;
+    tip.style.left = Math.max(left + 12, Math.min(target.x, left + rect.width - 12)) + 'px';
+    tip.style.top = top + (above ? rect.height : 0) + 'px';
+    tip.style.transform = 'translate(-50%,-50%) rotate(' + (above ? 225 : 45) + 'deg)';
   });
+  menu.reposition();
 }
 
 export function syncPalette(state) {
+  const pointer = state.doc.querySelector('.motero-palette-pointer');
+  if (pointer && !pointer.previousElementSibling?.classList.contains('motero-palette')) pointer.remove();
   const ids = state.paletteIDs;
   if (!ids) return;
   const menu = state.doc.querySelector('.context-menu');
@@ -137,5 +173,5 @@ export function syncPalette(state) {
     if (row) colors.after(row);
   }
   if (typeof state.internal._getString === 'function') addActions(state, menu, groups, items);
-  position(menu);
+  position(menu, anchor(state, items.find(item => item.id === state.paletteCurrent) || items[0]));
 }

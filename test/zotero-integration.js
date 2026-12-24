@@ -207,8 +207,8 @@ async function run() {
       ok(bookmarks()[0].id === markID, 'Bookmark identity survives color change to ' + label);
     }
     const originalNote = Components.utils.cloneInto({ type: 'note', color: '#000000',
-      comment: 'Ordinary black note', tags: [{ name: 'Source style tag' }], pageLabel: '1', sortIndex: '00000|000000|00100',
-      position: { pageIndex: 0, rects: [[120, 500, 142, 522]] } }, win);
+      comment: 'Ordinary black note', tags: Array.from({ length: 11 }, (_, i) => ({ name: 'Tag ' + i })), pageLabel: '1', sortIndex: '00000|000000|00100',
+      position: { pageIndex: 0, rects: [[120, 686, 142, 708]] } }, win);
     view._onAddAnnotation(originalNote, false);
     await wait(() => internal._state.annotations.some(a => a.comment === 'Ordinary black note'), 'ordinary note');
     await Zotero.Promise.delay(200);
@@ -233,22 +233,35 @@ async function run() {
     ok(colorRow.offsetHeight < 60 && palette.querySelectorAll('.motero-actions-row button').length >= 3,
       'Palette places colors on one row above Motero actions');
     const quick = palette.querySelector('.motero-quick-tags button');
+    const tagsRow = quick.parentElement;
+    ok(tagsRow.children.length >= 12 && tagsRow.scrollWidth <= tagsRow.clientWidth + 1
+      && tagsRow.scrollHeight <= tagsRow.clientHeight + 1, 'All twelve tags visible without scrolling');
     ok(quick.title === 'Quick test', 'Library quick tags precede document tags');
     await Zotero.Promise.delay(150);
     await captureReader('/palette.png');
+    const aligned = svg => {
+      const r = svg.getBoundingClientRect(), b = svg.closest('button').getBoundingClientRect();
+      return Math.abs(r.x + r.width / 2 - b.x - b.width / 2) < 1 && Math.abs(r.y + r.height / 2 - b.y - b.height / 2) < 1;
+    };
+    ok(aligned(colorRow.querySelector('svg')), 'Palette color centered in hit area');
+    const pointer = doc.querySelector('.motero-palette-pointer:not([hidden])')?.getBoundingClientRect();
+    const menuBox = palette.getBoundingClientRect();
+    ok(pointer && Math.abs(pointer.y + pointer.height / 2 - menuBox.top) < 2
+      && Math.abs(menuBox.left + menuBox.width / 2 - pointer.x - pointer.width / 2) < 2, 'Palette below note with centered pointer');
+
     quick.click();
     await wait(() => internal._state.annotations.find(a => a.id === sourceStyle.id)?.tags.some(tag => tag.name === 'Quick test'),
       'set quick tag');
     await wait(() => Zotero.Items.getByLibraryAndKey(attachment.libraryID, sourceStyle.id)?.getTags?.()
       .some(tag => tag.tag === 'Quick test'), 'persist quick tag');
     quick.click();
-    await wait(() => internal._state.annotations.find(a => a.id === sourceStyle.id)?.tags.length === 1,
+    await wait(() => internal._state.annotations.find(a => a.id === sourceStyle.id)?.tags.length === 11,
       'remove quick tag');
     ok(true, 'Quick tag toggling retains existing tags');
     internal.closeContextMenu();
-    const selectText = () => internal._updateState(Components.utils.cloneInto({ primaryViewSelectionPopup: {
-      rect: [170, 140, 280, 160], annotation: { type: 'highlight', text: 'Quick selection', pageLabel: '1',
-        sortIndex: '00000|000002|00100', position: { pageIndex: 0, rects: [[130, 410, 229, 429]] } }
+    const selectText = (single = false) => internal._updateState(Components.utils.cloneInto({ primaryViewSelectionPopup: {
+      rect: [170, 140, 280, 160], annotation: { type: 'highlight', text: single ? 'e' : 'reading content', pageLabel: '1',
+        sortIndex: '00000|000002|00100', position: { pageIndex: 0, rects: single ? [[138, 646, 145, 663]] : [[137, 646, 211, 663]] } }
     } }, reader._iframeWindow));
     selectText();
     const tagButton = () => wait(() => doc.querySelector('.selection-popup .motero-quick-tags button'), 'selection tags', 4000);
@@ -256,23 +269,36 @@ async function run() {
     await tagButton();
     await captureReader('/selection.png');
     const swatch = doc.querySelector('.selection-popup .colors svg');
-    ok(swatch.getBoundingClientRect().width === 16 && doc.defaultView.getComputedStyle(swatch).clipPath === 'none',
+    ok(aligned(swatch) && swatch.getBoundingClientRect().width === 16 && doc.defaultView.getComputedStyle(swatch).clipPath === 'none',
       'Compact selection uses native rectangular color icons');
     ok(!doc.querySelector('.selection-popup').textContent.includes('RSVP'), 'RSVP stays out of the floating annotation toolbar');
     doc.querySelector('.motero-rsvp').click();
     const speed = await wait(() => doc.querySelector('.motero-speed'), 'RSVP selection', 2000);
     const controls = speed.querySelectorAll('button');
-    ok(speed.querySelector('.motero-word').textContent === 'Quick', 'RSVP reads selected text');
+    await Zotero.Promise.delay(400);
+    await captureReader('/words.png');
+    await wait(() => speed.querySelector('.motero-word').textContent === 'reading', 'RSVP reads selected text ' + speed.textContent, 4000);
     controls[5].click();
     ok(controls[5].textContent === '350 wpm', 'RSVP speed step');
     controls[1].click();
-    await wait(() => speed.querySelector('.motero-word').textContent === 'selection', 'adaptive playback', 3000);
+    await wait(() => speed.querySelector('.motero-word').textContent === 'content', 'adaptive playback', 3000);
+    await wait(() => controls[1].textContent === '▶', 'pause after selection', 3000);
+    controls[1].click();
+    ok(speed.querySelector('.motero-word').textContent === 'for', 'Play continues after the selected phrase');
     controls[6].click();
     ok(!speed.isConnected, 'RSVP closes');
+    selectText(true);
+    doc.querySelector('.motero-rsvp').click();
+    const singlePanel = await wait(() => doc.querySelector('.motero-speed'), 'single character RSVP');
+    await wait(() => singlePanel.querySelector('.motero-word').textContent === 'reading', 'start inside a word', 4000);
+    singlePanel.querySelectorAll('button')[1].click();
+    await wait(() => singlePanel.querySelector('.motero-word').textContent === 'content', 'continue after a single character', 3000);
+    ok(singlePanel.querySelectorAll('button')[1].textContent === '⏸', 'A single character starts continuous reading');
+    doc.querySelector('.motero-rsvp').click();
     selectText();
     (await tagButton()).click();
     doc.querySelector('.selection-popup .colors button').click();
-    const taggedSelection = await wait(() => internal._state.annotations.find(item => item.text === 'Quick selection'), 'tagged selection');
+    const taggedSelection = await wait(() => internal._state.annotations.find(item => item.text === 'reading content'), 'tagged selection');
     ok(taggedSelection.tags.some(tag => tag.name === 'Quick test'), 'Quick tag chosen before color persists on the new highlight');
     internal._annotationManager.deleteAnnotations(Components.utils.cloneInto([taggedSelection.id], reader._iframeWindow));
     internal.toggleSidebar(true); tab.click();
@@ -298,9 +324,12 @@ async function run() {
     reader.navigate({ pageIndex: 5 }); await wait(() => viewer.currentPageNumber === 6, 'intrinsic rotation page');
     await wait(() => toggle(5), 'rotated page corner');
     ok(true, 'Intrinsic PDF rotation is supported');
+    Zotero.Prefs.set('extensions.moteroCompliments.rsvp.pair', true, true);
     doc.querySelector('.motero-rsvp').click();
     await wait(() => doc.querySelector('.motero-speed')?.textContent.includes('Page 6 '), 'RSVP starts from PDF page 6', 3000);
     await captureReader('/speed.png');
+    ok(doc.querySelector('.motero-word').textContent.split(' ').length === 2, 'Two words in a cropped, rotated PDF');
+    Zotero.Prefs.clear('extensions.moteroCompliments.rsvp.pair', true);
     doc.querySelector('.motero-rsvp').click();
     tab.click(); panel.querySelector('.motero-go').click();
     await wait(() => viewer.currentPageNumber === 1, 'sidebar bookmark jump');
@@ -775,7 +804,11 @@ async function checkMarkdownCopy({ reader, attachment, win, view, internal, doc,
   await book.saveTx();
   attachment.parentID = book.id;
   await attachment.saveTx();
-  const preferences = Zotero.Utilities.Internal.openPreferences('zotero-prefpane-cite');
+  const rsvp = Zotero.Utilities.Internal.openPreferences('motero-rsvp');
+  const pane = await wait(() => rsvp.document.getElementById('motero-rsvp-settings'), 'RSVP settings pane', 6000);
+  ok(pane.querySelectorAll('checkbox').length === 5, 'RSVP controls in Zotero preferences');
+  const preferences = rsvp;
+  await preferences.Zotero_Preferences.navigateToPane('zotero-prefpane-cite');
   const settingsButton = await wait(() => preferences.document.querySelector('#motero-copy-settings button'),
     'Motero settings in Cite', 6000);
   settingsButton.click();

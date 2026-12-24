@@ -228,6 +228,8 @@ export async function startup({ id, rootURI }) {
   resources = Services.io.getProtocolHandler('resource').QueryInterface(Components.interfaces.nsIResProtocolHandler);
   resources.setSubstitution('motero-compliments', Services.io.newURI(rootURI));
   removeCopySettings = registerCopySettings(t);
+  Zotero.PreferencePanes.register({ pluginID: id, id: 'motero-rsvp', label: 'RSVP',
+    src: t('rsvp-de.xhtml', 'rsvp-en.xhtml') }).catch(logError);
   const register = (type, fn) => { Zotero.Reader.registerEventListener(type, fn, id); bindings.push([type, fn]); };
   register('renderToolbar', toolbar);
   register('renderTextSelectionPopup', ({ reader, doc, params, append }) => {
@@ -236,7 +238,10 @@ export async function startup({ id, rootURI }) {
   });
   register('createAnnotationContextMenu', ({ reader, doc, params }) => {
     const state = adopt(reader, doc);
-    if (state) state.paletteIDs = Array.from(params.ids);
+    if (state) {
+      state.paletteIDs = Array.from(params.ids);
+      state.paletteCurrent = params.currentID;
+    }
   });
   // Plugin enables/upgrades must also adopt already open tabs and reader windows.
   for (const reader of Zotero.Reader._readers) {

@@ -15,15 +15,26 @@ nicht automatisch verifiziert.
 
 ## Schnelllesen mit RSVP
 
-Im PDF neben **Aa** auf **RSVP** klicken, um ab der aktuellen Seite zu lesen.
-Für eine einzelne Passage den Text markieren und oben neben **Aa** wieder **RSVP**
-wählen. Die rechteckigen Farben im Auswahlmenü entsprechen dem Filter in der Seitenleiste.
+**RSVP** steht ausschließlich oben neben **Aa**. Ohne Auswahl beginnt der
+Reader auf der aktuellen PDF-Seite. Ein markierter Buchstabe oder ein Wort
+legt den Startpunkt fest. Bei mehreren Wörtern pausiert die Wiedergabe am
+Ende der Auswahl. Mit **Play** oder der **Leertaste** geht es direkt weiter.
 
-Mit der **Leertaste** starten oder pausieren. **← / →** wechseln das Wort,
-**↑ / ↓** ändern das Grundtempo zwischen 150 und 900 Wörtern pro Minute.
-Längere Wörter bleiben länger sichtbar. **P** wechselt von der Auswahl zur
-aktuellen PDF-Seite, **Esc** schließt den Reader. Der Text wird lokal aus dem PDF
-gelesen. Für reine Bildscans ist vorab eine Texterkennung nötig.
+Das Fenster lässt sich an der Seitenangabe ziehen und an der unteren rechten
+Ecke vergrößern. **← / →** wechseln die Leseposition, **↑ / ↓** ändern das
+Grundtempo zwischen 150 und 900 Wörtern pro Minute. **P** wechselt zur
+aktuellen PDF-Seite, **Esc** schließt den Reader.
+
+Unter **Einstellungen → RSVP** lassen sich Wortpaare, längere Anzeige langer
+Wörter, Zentrierung, Zuschnitt und OCR-Korrektur einstellen. Standardmäßig
+steht das ganze Wort mittig. Ohne diese Option bleibt im Einzelwortmodus der
+orange Fokusbuchstabe an derselben Stelle.
+
+Die Verarbeitung erfolgt lokal und benötigt eine Textschicht. Der Zuschnitt
+filtert Zeichen nach ihrer Position. Fußnoten innerhalb des sichtbaren Bereichs
+bleiben erhalten. Die OCR-Korrektur verbindet z. B. „W o r t“ und „Zei|chen“.
+Im PDF-Lesemodus von Zotero 11 bleiben die Zeichenpositionen durch unsichtbare
+Verbindungszeichen erhalten. Das PDF wird nicht umgeschrieben.
 
 ## Anmerkungen und Überschriften als Markdown kopieren
 
@@ -89,7 +100,7 @@ Strg+C-Vorlagen. Bei einer eigenen Vorlage heißt der Menübefehl **Überschrift
 
 - **Quick-Tags** stehen unter den Annotationsfarben. Zuerst kommen die farbigen
   Tags der Bibliothek in Zotero-Reihenfolge als **#** mit Namen beim Darüberfahren.
-  Freie Plätze zeigen häufige Tags aus dem PDF. Es gibt bis zu neun Plätze.
+  Darunter erscheinen die weiteren Tags aus dem PDF nach Häufigkeit. Die Liste bricht automatisch um.
   Bei einer Textauswahl zuerst die Tags wählen, dann mit einer Farbe markieren.
   Ein Rechtsklick auf eine vorhandene Annotation öffnet die Palette zum direkten
   Ändern der Farbe und Tags. Weitere Zotero-Aktionen liegen unter **…**.
