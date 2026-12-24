@@ -9,20 +9,12 @@ export class Geometry {
     this.local = new Map();
     this.ready = new Promise(resolve => {
       const win = Zotero.getMainWindow();
-      // Gecko cannot start a Worker directly from the add-on's jar:file URI.
-      // The Blob contains only the static worker bundled with this XPI.
-      let url;
-      const release = () => {
-        if (url) win.URL.revokeObjectURL(url);
-        url = null;
-      };
+      // Zotero 11 blocks blob workers. Load only the packaged script.
       try {
-        url = win.URL.createObjectURL(new win.Blob([MOTERO_WORKER_SOURCE], { type: 'text/javascript' }));
-        this.worker = new win.Worker(url);
+        this.worker = new win.Worker('resource://motero-compliments/geometry-worker.js');
         this.worker.onmessage = ({ data }) => {
           if (data.ready) {
             win.clearTimeout(timer);
-            release();
             this.started = true;
             resolve(true);
             return;
@@ -34,13 +26,11 @@ export class Geometry {
         };
       }
       catch {
-        release();
         resolve(false);
         return;
       }
       const fail = () => {
         win.clearTimeout(timer);
-        release();
         if (this.started) this.crashed = true;
         this.closeWorker();
         resolve(false);

@@ -1,7 +1,7 @@
 # Motero Compliments
 
 Das Plugin ergänzt Zotero Desktop um PDF-Zuschnitt, Lesezeichen, einen
-Gliederungseditor und Kopiervorlagen für Markdown.
+Gliederungseditor, einen Speed Reader und Kopiervorlagen für Markdown.
 
 ## Installation
 
@@ -9,9 +9,21 @@ Gliederungseditor und Kopiervorlagen für Markdown.
 und in Zotero unter **Werkzeuge → Plugins →
 Zahnrad → Plugin aus Datei installieren…** auswählen. Anschließend ein PDF öffnen.
 
-Das Manifest erlaubt Zotero 7–10. Der tatsächliche Desktop-Teststand steht in
+Das Manifest erlaubt Zotero 7–11. Der tatsächliche Desktop-Teststand steht in
 [docs/TESTING.md](docs/TESTING.md); andere Plattformen/Versionen sind dadurch
 nicht automatisch verifiziert.
+
+## Schnelllesen mit RSVP
+
+Im PDF neben **Aa** auf **RSVP** klicken, um ab der aktuellen Seite zu lesen.
+Für eine einzelne Passage den Text markieren und oben neben **Aa** wieder **RSVP**
+wählen. Die rechteckigen Farben im Auswahlmenü entsprechen dem Filter in der Seitenleiste.
+
+Mit der **Leertaste** starten oder pausieren. **← / →** wechseln das Wort,
+**↑ / ↓** ändern das Grundtempo zwischen 150 und 900 Wörtern pro Minute.
+Längere Wörter bleiben länger sichtbar. **P** wechselt von der Auswahl zur
+aktuellen PDF-Seite, **Esc** schließt den Reader. Der Text wird lokal aus dem PDF
+gelesen. Für reine Bildscans ist vorab eine Texterkennung nötig.
 
 ## Anmerkungen und Überschriften als Markdown kopieren
 

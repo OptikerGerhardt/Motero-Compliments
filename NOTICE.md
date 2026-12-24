@@ -24,3 +24,7 @@ Desktop integration is implemented here. Research references and design decision
 are in docs/RESEARCH.md. No PDF.js engine is bundled.
 
 The optional PDF outline exporter bundles pdf-lib 1.17.1 (MIT) and its dependencies. Their notices are included in the XPI’s licenses directory.
+
+The focal letter, speed steps and adaptive timing in `src/rsvp.mjs` are
+adapted from the user-supplied RSVP Reader 1.0.2 (dark adaptive strong).
+The Desktop reader controls and PDF integration are maintained here.

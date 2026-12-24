@@ -1,3 +1,4 @@
+import { SpeedReader } from './rsvp.mjs';
 import { openOutlineEditor } from './outline-ui.mjs';
 import { element, flagIcon, showEditor } from './ui.mjs';
 import { isReaderBookmark } from './core.mjs';
@@ -7,6 +8,7 @@ import { removeLegacyBookmarkPrefix } from './vendor/motero/reader-bookmark.mjs'
 
 export class ReaderUI {
   constructor(state) {
+    this.speed = new SpeedReader(state);
     this.state = state; this.doc = state.doc;
     this.style = element(this.doc, 'style', READER_CSS, { 'data-motero-style': '' });
     this.doc.head.append(this.style);
@@ -19,6 +21,7 @@ export class ReaderUI {
   }
   sync() {
     if (this.state.closed) return;
+    this.speed.sync();
     const outline = this.doc.getElementById('viewOutline');
     if (outline && !this.doc.getElementById('viewMoteroBookmarks')) this.attachSidebar(outline);
     if (this.search && !this.search.isConnected) this.doc.querySelector('.sidebar-toolbar .end')?.append(this.search);
@@ -183,6 +186,7 @@ export class ReaderUI {
     }
   }
   destroy() {
+    this.speed.destroy();
     this.setActive(false);
     this.doc.removeEventListener('click', this.nativeClick, true);
     this.doc.getElementById('viewMoteroBookmarks')?.remove();

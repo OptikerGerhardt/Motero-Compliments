@@ -1,3 +1,15 @@
+# Verifikation für 0.6.0
+
+Unter Linux x86_64 bestanden Zotero Desktop 11.0 und 10.0.10 in isolierten
+Profilen mit einer synthetischen PDF mit 64 Seiten jeweils 136 Prüfungen.
+Die 191 Node-Tests umfassen auch Worterkennung, Lesetempo und adaptive Dauer.
+
+- Die Bildkontrolle unter Zotero 11 zeigt die kompakten rechteckigen Farben
+  mit Quick Tags bei Textauswahl und Rechtsklick sowie das RSVP-Fenster.
+- Die nativen Tests prüfen die Trennung von RSVP und Auswahlmenü, Auswahl, Tempo, Schließen und Lesen ab der
+  angezeigten Seite sowie Zuschnitt und Gliederung nach erneutem Laden.
+- Windows, macOS und Zotero 7 bis 9 wurden für diese Version nicht getestet.
+
 # Verifikation für 0.5.0
 
 Getestet unter Linux x86_64 mit Zotero Desktop 10.0.10 in isolierten Profilen.

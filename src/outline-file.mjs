@@ -1,4 +1,4 @@
-import { waive } from './bridge.mjs';
+import { waive, contentData } from './bridge.mjs';
 
 async function buildOutline(rootURI, source, entries, options) {
   const scope = { setTimeout };
@@ -77,6 +77,12 @@ export async function refreshAttachmentOutline(attachmentID) {
     const internal = waive(reader._internalReader);
     const view = waive(internal?._primaryView);
     if (!view) return;
+    // Zotero 11 resets the outline on reload while the sidebar can still
+    // have a current path. Supply a safe empty list until document data arrives.
+    if (typeof view._updateOutlineData === 'function') {
+      if (internal._state.outline == null) internal._updateState(contentData(reader._iframeWindow, { outline: [] }));
+      return;
+    }
     await view.initializedPromise;
     if (reader._isUninitialized || reader._isTabClosed || view._destroyed || waive(internal._primaryView) !== view) return;
     // On some reader builds the view is initialized before PDF.js has
