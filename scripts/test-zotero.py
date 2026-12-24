@@ -103,7 +103,7 @@ def main():
     harness = runtime / "harness"
     harness.mkdir()
     test_manifest = {**manifest, "name": "Motero isolated integration tests", "applications": {"zotero": {
-        **manifest["applications"]["zotero"], "id": "motero-test@local"}}}
+        **json.loads((ROOT / "addon/manifest.json").read_text())["applications"]["zotero"], "id": "motero-test@local"}}}
     (harness / "manifest.json").write_text(json.dumps(test_manifest))
     (harness / "bootstrap.js").write_text('var scope=this; function install(){} function uninstall(){} function shutdown(){}\n'
         'function startup(data){Services.scriptloader.loadSubScript(data.rootURI+"run.js",scope); run();}\n')

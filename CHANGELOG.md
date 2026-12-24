@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.7.0
+
+- Anchor the right-click palette to the annotation, wrap all quick tags, center color hit areas and put underline to the right of More.
+- Start RSVP at a selected character or word. Pause after a selected passage and resume with Play. Filter glyphs using the PDF crop.
+- Move and resize the RSVP panel. Choose word pairs, adaptive timing, whole-word centering, crop filtering and OCR cleanup in Settings → RSVP.
+- Join spaced letters and editorial bars in RSVP and Zotero 11 PDF Reading Mode without changing the source PDF.
+
 ## 0.6.0
 
 - Support Zotero 11, including packaged PDF crop analysis and outline refresh after saving.

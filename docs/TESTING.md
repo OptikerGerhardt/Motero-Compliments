@@ -1,3 +1,18 @@
+# Verifikation für 0.7.0
+
+Linux x86_64, isolierte Profile mit Zotero Desktop 11.0 und 10.0.10,
+synthetische PDF mit 64 Seiten. Die Tests umfassen folgende Fälle.
+
+- Zwölf Tags passen in die Palette. Die Klickflächen der Farben sind
+  zentriert und der Pfeil zeigt oberhalb des Menüs zur Notiz.
+- Ein Zeichen startet den Lesefluss. Eine Phrase pausiert und Play
+  setzt ihn direkt danach fort. Zwei Wörter erscheinen auf einer
+  zugeschnittenen und gedrehten Seite. Das RSVP-Einstellungsfenster öffnet sich.
+- Die Modultests prüfen Ausschnittgrenzen, wiederholte Wörter,
+  OCR-Abstände, Editionsstriche und die Wiederherstellung von Text im
+  simulierten Lesemodus. Der native Lesemodus mit echten OCR-Büchern,
+  manuelles Ziehen mit der Maus, macOS und Windows bleiben ungeprüft.
+
 # Verifikation für 0.6.0
 
 Unter Linux x86_64 bestanden Zotero Desktop 11.0 und 10.0.10 in isolierten

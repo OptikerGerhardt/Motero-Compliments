@@ -1,10 +1,10 @@
 export const READER_CSS = `
 .toolbar .motero-rsvp,.motero-rsvp.toolbar-button{width:auto;padding-inline:5px;font:inherit;font-weight:600;font-size:11px}
 .motero-speed button:hover{background:var(--fill-quinary)}
-.motero-speed{position:fixed;bottom:8%;left:50%;transform:translateX(-50%);z-index:10000;width:min(410px,94vw);padding:12px;background:var(--material-background);color:var(--fill-primary);border:var(--material-panedivider);border-radius:12px;box-shadow:0 6px 26px #0003;text-align:center;outline:none}
-.motero-speed>div:first-child{font-size:12px;color:var(--fill-secondary)}
-.motero-word{height:80px;display:grid;grid-template-columns:1fr auto 1fr;align-items:center;font:26px monospace;white-space:nowrap;direction:ltr}
-.motero-word:not(:has(strong)){display:flex;justify-content:center}
+.motero-speed{position:fixed;bottom:8%;left:50%;transform:translateX(-50%);z-index:10000;width:min(410px,94vw);height:186px;display:flex;flex-direction:column;box-sizing:border-box;min-width:min(310px,96vw);max-width:98vw;min-height:145px;max-height:96vh;resize:both;overflow:auto;padding:12px;background:var(--material-background);color:var(--fill-primary);border:var(--material-panedivider);border-radius:12px;box-shadow:0 6px 26px #0003;text-align:center;outline:none}
+.motero-speed>div:first-child{cursor:move;user-select:none;touch-action:none;padding:4px;font-size:12px;color:var(--fill-secondary)}
+.motero-word{flex:1;min-height:0;display:grid;grid-template-columns:1fr auto 1fr;align-items:center;font:26px monospace;white-space:nowrap;direction:ltr}
+.motero-word.center,.motero-word:not(:has(strong)){display:flex;justify-content:center}
 .motero-word span:first-child{text-align:right}
 .motero-word span:last-child{text-align:left}
 .motero-word strong{color:#eb7025}
@@ -13,16 +13,16 @@ export const READER_CSS = `
 .motero-speed button{font-size:17px;border-radius:6px;padding:4px 8px;min-width:28px;color:inherit}
 .motero-speed button:nth-child(6){font-size:13px}
 
-.context-menu.motero-palette{display:flex;flex-flow:row wrap;width:min(250px,96vw);max-height:92vh;overflow:auto;align-items:center;padding:7px;gap:4px;border-radius:12px}
+.context-menu.motero-palette{left:var(--motero-left)!important;top:var(--motero-top)!important;display:flex;flex-flow:row wrap;width:min(292px,96vw);max-height:92vh;overflow:auto;align-items:center;padding:7px;gap:4px;border-radius:6px}
 .context-menu.motero-palette .group{display:contents}
 .context-menu.motero-palette .group:before,.context-menu.motero-palette .group:after{display:none}
 .context-menu.motero-palette .row.basic{width:auto;flex:1 1 auto;padding:7px 10px;justify-content:center;text-align:center;border-radius:7px;font-size:13px;white-space:normal;height:auto}
 .context-menu.motero-palette .row.slider{flex-basis:100%}
 .context-menu.motero-palette .group.motero-palette-colors{display:flex;flex-direction:row;order:-2;flex:1 0 100%;justify-content:center;align-items:center;border:0;padding:0;margin:0}
-.context-menu.motero-palette .motero-palette-colors .row.basic{font-size:0;padding:0;display:grid;place-items:center;min-width:0;height:26px;flex:1}
+.context-menu.motero-palette .motero-palette-colors .row.basic{font-size:0;padding:0;display:grid;place-items:center;min-width:0;height:30px;flex:1;position:relative}
 .context-menu.motero-palette .motero-palette-colors .row.basic:before{display:none}
-.context-menu.motero-palette .motero-palette-colors .icon{position:static;display:grid;place-items:center;margin:0}
-.context-menu.motero-palette .motero-palette-colors svg,.selection-popup .colors .color-button svg{width:16px;height:16px}
+.context-menu.motero-palette .motero-palette-colors .icon{position:absolute;inset:0;transform:none;width:100%;height:100%;display:grid;place-items:center;margin:0;pointer-events:none}
+.context-menu.motero-palette .motero-palette-colors svg,.selection-popup .colors .color-button svg{width:16px;height:16px;margin:0;transform:none;position:static;pointer-events:none}
 .context-menu.motero-compact:not(.motero-expanded) .group:not(.motero-palette-colors) .basic,.context-menu.motero-compact .group .motero-native-action{display:none}
 .motero-actions-row{display:flex;order:-1;flex:1 0 100%;border-top:1px solid var(--fill-quinary)}
 .motero-actions-row button{height:28px;flex:1;display:grid;place-items:center;border-radius:6px;color:inherit;font-size:20px}
@@ -31,16 +31,17 @@ export const READER_CSS = `
 .motero-quick-tags button.motero-color-tag{font-size:18px;text-align:center;color:var(--tag-color);height:25px;flex:0 0 24px;border:0;border-radius:6px;padding:0;background:transparent}
 .motero-quick-tags button.motero-color-tag:is(:hover,[aria-pressed=true]){background:var(--fill-quinary);box-shadow:inset 0 -2px var(--tag-color)}
 .context-menu.motero-palette .motero-palette-colors .checked svg{border-radius:3px;outline:2px solid var(--fill-secondary);outline-offset:1px}
-.selection-popup{width:min(250px,90vw);max-width:90vw;gap:4px;padding:6px}
+.motero-palette-pointer{position:fixed;z-index:2147483647;width:12px;height:12px;background:var(--material-background);transform:translate(-50%,-50%) rotate(45deg);pointer-events:none;clip-path:polygon(0 0,100% 0,0 100%);box-shadow:inset 1px 1px var(--fill-quaternary)}
+.selection-popup{width:min(292px,90vw);max-width:90vw;gap:4px;padding:6px;border-radius:6px}
 .selection-popup .colors{gap:2px}
-.selection-popup .colors .color-button{width:25px;height:25px;min-width:0}
+.selection-popup .colors .color-button{display:grid;place-items:center;flex:1;min-width:0;padding:0;height:30px}
 .selection-popup .tool-toggle{height:24px}
 .selection-popup .tool-toggle :is(.highlight,.underline){height:22px}
 .selection-popup .custom-sections:has(.motero-quick-tags){display:contents}
 .selection-popup .section:has(.motero-quick-tags){display:contents}
 .selection-popup:has(.motero-quick-tags) .colors{order:-2}
-.motero-quick-tags{display:flex;order:-1;flex:1 0 100%;box-sizing:border-box;align-items:center;gap:3px;min-width:0;padding:2px;max-width:min(232px,90vw);overflow-x:auto;scrollbar-width:thin}
-.motero-quick-tags button{flex:none;padding:3px 6px;border-radius:12px;font:inherit;max-width:145px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:inherit;background:var(--fill-quinary);border:1px solid var(--tag-color,transparent)}
+.motero-quick-tags{display:flex;order:-1;flex:1 0 100%;box-sizing:border-box;align-items:center;gap:3px;min-width:0;padding:2px;max-width:100%;flex-wrap:wrap;max-height:56vh;overflow-y:auto;justify-content:center}
+.motero-quick-tags button{flex:none;padding:3px 6px;border-radius:5px;font:inherit;max-width:100%;overflow-wrap:anywhere;white-space:normal;color:inherit;background:var(--fill-quinary);border:1px solid var(--tag-color,transparent)}
 .motero-quick-tags button:hover{background:var(--fill-quaternary)}
 .motero-quick-tags button[aria-pressed=true]{background:var(--accent-blue,#3080ff);color:white}
 

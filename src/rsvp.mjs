@@ -1,6 +1,7 @@
 // Adapted from the supplied RSVP Reader 1.0.2 (dark adaptive strong).
 import { element } from './ui.mjs';
-import { waive } from './bridge.mjs';
+import { cleanWords, pageWords, ReadingModeText } from './reading-text.mjs';
+import { waive, contentData } from './bridge.mjs';
 
 const WPM_STEPS   = [150, 200, 250, 300, 350, 400, 450, 500, 600, 700, 800, 900];
 const DEFAULT_WPM = 300;
@@ -15,12 +16,8 @@ export function getOrpIndex(word) {
   return len > 13 ? 4 : (ORP_TABLE[len] ?? 0);
 }
 
-export function extractWords(text) {
-  return text
-    .split(/\s+/)
-    .map(w => w.trim())
-    .filter(w => w.length > 0 && /[\p{L}\p{N}]/u.test(w));
-}
+export const extractWords = cleanWords;
+const pref = key => Zotero.Prefs.get('extensions.moteroCompliments.rsvp.' + key, true) ?? (key !== 'pair');
 
 export function nextWpm(current, dir) {
   const idx = WPM_STEPS.indexOf(current);
@@ -59,6 +56,9 @@ export class SpeedReader {
     this.win = this.doc.defaultView;
     this.wpm = DEFAULT_WPM;
     this.generation = 0;
+    this.mode = new ReadingModeText();
+    this.pendingViews = new WeakSet();
+    this.repair = pref('repair');
     this.words = [];
     this.key = event => {
       if (event.altKey || event.metaKey || event.ctrlKey) return;
@@ -72,6 +72,18 @@ export class SpeedReader {
     this.blur = () => this.pause();
   }
   sync() {
+    const reader = this.state.internal;
+    if (reader._primarySDTView || reader._secondarySDTView || this.mode.roots.size) {
+      // Reading Mode builds its content in a separate iframe after mounting.
+      for (const view of [reader._primarySDTView, reader._secondarySDTView]) {
+        if (!view?.initializedPromise || this.pendingViews.has(view)) continue;
+        this.pendingViews.add(view);
+        Promise.resolve(view.initializedPromise).then(() => {
+          if (!this.state.closed) this.mode.sync(reader, pref('repair'));
+        }).catch(error => Zotero.logError(error));
+      }
+      this.mode.sync(reader, pref('repair'));
+    }
     if (this.button?.isConnected) return;
     const appearance = this.doc.getElementById('appearance');
     if (!appearance) return;
@@ -80,20 +92,21 @@ export class SpeedReader {
     const selectedText = () => {
       const reader = this.state.internal;
       const key = reader._lastViewPrimary === false ? 'secondaryViewSelectionPopup' : 'primaryViewSelectionPopup';
-      return reader.getSelection?.()?.text || reader._state[key]?.annotation?.text;
+      const a = reader.getSelection?.() || reader._state[key]?.annotation;
+      return a?.text ? { text: a.text, position: a.position } : null;
     };
     // Capture before the toolbar takes focus and dismisses the selection.
     let pending;
     this.button.addEventListener('pointerdown', () => { pending = selectedText(); });
     this.button.addEventListener('click', event => {
-      const text = event.detail && pending || selectedText();
+      const text = (event.detail && pending) || selectedText();
       pending = null;
       if (this.panel) this.close();
       else this.open(text);
     });
     appearance.before(this.button);
   }
-  open(text) {
+  open(selection) {
     if (this.state.closed) return;
     this.close();
     const { doc, state: { t } } = this;
@@ -122,27 +135,62 @@ export class SpeedReader {
     panel.addEventListener('keydown', this.key, true);
     this.win.addEventListener('blur', this.blur);
     panel.focus();
-    if (text) {
-      this.pdf = null;
-      this.words = extractWords(text);
-      this.reset();
-    }
-    else this.fromPage();
+    this.pair = pref('pair');
+    this.center = pref('center');
+    this.adaptive = pref('adaptive');
+    this.repair = pref('repair');
+    this.crop = pref('crop');
+    this.enableLayout();
+    this.begin(selection);
   }
-  fromPage() {
+  enableLayout() {
+    const panel = this.panel;
+    const clamp = (x, y) => {
+      panel.style.left = Math.max(0, Math.min(x, this.win.innerWidth - panel.offsetWidth)) + 'px';
+      panel.style.top = Math.max(0, Math.min(y, this.win.innerHeight - panel.offsetHeight)) + 'px';
+      panel.style.transform = 'none';
+      panel.style.bottom = 'auto';
+    };
+    let drag;
+    this.source.addEventListener('pointerdown', e => {
+      if (e.button !== 0) return;
+      const rect = panel.getBoundingClientRect();
+      drag = [e.clientX - rect.x, e.clientY - rect.y];
+      this.source.setPointerCapture(e.pointerId);
+      e.preventDefault();
+    });
+    this.source.addEventListener('pointermove', e => {
+      if (drag) clamp(e.clientX - drag[0], e.clientY - drag[1]);
+    });
+    this.source.addEventListener('lostpointercapture', () => { drag = null; });
+    this.resize = new this.win.ResizeObserver(() => {
+      if (panel !== this.panel) return;
+      const r = panel.getBoundingClientRect();
+      if (panel.style.top || r.y < 0) clamp(r.x, r.y);
+      if (this.words.length) this.render();
+    });
+    this.resize.observe(panel);
+    this.resize.observe(this.doc.documentElement);
+  }
+  fromPage() { this.begin(null); }
+  begin(selection) {
     const view = this.state.activeView();
     if (!view) return;
+    this.view = view;
     this.pdf = waive(view.app.pdfDocument);
-    this.start = view.viewer.currentPageNumber;
+    this.selection = selection;
+    this.start = (selection?.position?.pageIndex ?? this.state.internal.getCurrentPosition?.()?.pageIndex
+      ?? view.viewer.currentPageNumber - 1) + 1;
     this.reset();
   }
   reset() {
     this.pause();
-    this.idx = 0;
-    if (this.pdf) this.load(this.start, 1);
-    else this.render();
+    this.stop = -1;
+    this.atStop = false;
+    this.nextSelection = null;
+    this.load(this.start, 1, this.selection);
   }
-  async load(number, direction) {
+  async load(number, direction, selection = null) {
     const generation = ++this.generation;
     const pdf = this.pdf;
     this.words = [];
@@ -153,9 +201,31 @@ export class SpeedReader {
       while (number >= 1 && number <= pdf.numPages) {
         const page = waive(await pdf.getPage(number));
         if (generation !== this.generation) return;
-        const content = waive(await page.getTextContent());
+        const index = number - 1;
+        const bounds = this.crop && this.state.options.mode !== 'off'
+          ? await this.view.naturalBounds(index) : null;
         if (generation !== this.generation) return;
-        const words = extractWords(Array.from(content.items, item => item.str || '').join(' '));
+        const rects = selection?.position?.rects;
+        const nextRects = selection?.position?.nextPageRects;
+        const data = waive(await pdf.getPageData(contentData(this.view.win, { pageIndex: index })));
+        if (generation !== this.generation) return;
+        const { words, first, last } = pageWords(data.chars, waive(page.getViewport(contentData(this.view.win, { scale: 1 }))), bounds, rects, this.repair);
+        const selected = selection && cleanWords(selection.text, this.repair);
+        this.stop = -1;
+        if (first >= 0) {
+          words.splice(0, first);
+          if (!nextRects && (last > first || selection.continued)) this.stop = last - first;
+        }
+        else if (selected?.length && !rects?.length) {
+          const match = words.findIndex((_, i) => selected.every((w,j) => words[i+j] === w));
+          if (match >= 0) {
+            words.splice(0, match);
+            if (selected.length > 1) this.stop = selected.length - 1;
+          }
+        }
+        this.nextSelection = nextRects
+          ? { position: { rects: nextRects }, text: '', continued: true } : null;
+        selection = this.nextSelection;
         if (words.length) {
           this.words = words;
           this.page = number;
@@ -178,7 +248,9 @@ export class SpeedReader {
   }
   render() {
     const { t } = this.state;
-    const word = this.words[this.idx];
+    const size = this.pair && this.idx !== this.stop ? 2 : 1;
+    this.chunk = this.words.slice(this.idx, this.idx + size);
+    const word = this.chunk.join(' ');
     if (!word) {
       this.display.textContent = t('Kein Text', 'No text');
       this.source.textContent = t('Textschicht oder OCR erforderlich', 'Text layer or OCR required');
@@ -188,23 +260,35 @@ export class SpeedReader {
     const i = getOrpIndex(letters);
     this.display.replaceChildren(element(this.doc, 'span', letters.slice(0, i).join('')),
       element(this.doc, 'strong', letters[i]), element(this.doc, 'span', letters.slice(i + 1).join('')));
-    const available = this.display.clientWidth / 2;
-    this.display.style.fontSize = Math.min(34, available / (.62 * Math.max(i + 1, letters.length - i))) + 'px';
+    const center = this.center || this.pair;
+    this.display.classList.toggle('center', center);
+    const width = center ? letters.length : 2 * Math.max(i + 1, letters.length - i);
+    this.display.style.fontSize = Math.min(this.display.clientHeight * .48, this.display.clientWidth / (.64 * width)) + 'px';
     this.progress.max = this.words.length;
     this.progress.value = this.idx + 1;
     this.source.textContent = (this.pdf ? t('Seite ', 'Page ') + this.page : t('Auswahl', 'Selection'))
-      + '  ·  ' + (this.idx + 1) + ' / ' + this.words.length;
+      + '  ·  ' + (this.idx + 1) + ' / ' + this.words.length
+      + (this.atStop ? t('  ·  Auswahlende – ▶ weiter', '  ·  End of selection – ▶ continue') : '');
   }
   move(direction) {
     if (!this.words.length) return;
-    const idx = this.idx + direction;
+    const idx = direction > 0 ? this.idx + this.chunk.length
+      : this.idx === 0 ? -1 : Math.max(0, this.idx - (this.pair ? 2 : 1));
+    if (!this.atStop && direction > 0 && this.playing && this.stop >= 0 && idx > this.stop) {
+      this.atStop = true;
+      this.pause();
+      this.render();
+      return;
+    }
+    if (this.atStop || idx > this.stop) this.stop = -1;
+    this.atStop = false;
     if (idx >= 0 && idx < this.words.length) {
       this.idx = idx;
       this.render();
       this.schedule();
     }
     else if (this.pdf && this.page + direction >= 1 && this.page + direction <= this.pdf.numPages) {
-      this.load(this.page + direction, direction);
+      this.load(this.page + direction, direction, direction > 0 ? this.nextSelection : null);
     }
     else this.pause();
   }
@@ -220,7 +304,9 @@ export class SpeedReader {
   schedule() {
     this.win.clearTimeout(this.timer);
     if (!this.playing || !this.words.length) return;
-    const delay = getAdaptiveDelayMs({ intervalMs: Math.floor(60000 / this.wpm), currentWord: this.words[this.idx] });
+    const intervalMs = Math.floor(60000 / this.wpm);
+    const delay = this.chunk.reduce((sum, currentWord) => sum + (this.adaptive
+      ? getAdaptiveDelayMs({ intervalMs, currentWord }) : intervalMs), 0);
     this.timer = this.win.setTimeout(() => this.move(1), delay);
   }
   toggle() {
@@ -228,6 +314,7 @@ export class SpeedReader {
     if (!this.words.length) return;
     this.playing = true;
     this.playButton.textContent = '⏸';
+    if (this.atStop) return this.move(1);
     this.schedule();
   }
   pause() {
@@ -240,12 +327,15 @@ export class SpeedReader {
     this.generation++;
     this.pause();
     this.win.removeEventListener('blur', this.blur);
+    this.resize?.disconnect();
+    this.view = this.selection = this.nextSelection = this.chunk = null;
     this.panel.remove();
     this.panel = this.pdf = this.playButton = this.display = this.source = this.speed = this.progress = null;
     this.words = [];
   }
   destroy() {
     this.close();
+    this.mode.sync(null, false);
     this.button?.remove();
   }
 }
