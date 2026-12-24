@@ -16,8 +16,8 @@ nicht automatisch verifiziert.
 ## Schnelllesen mit RSVP
 
 Im PDF neben **Aa** auf **RSVP** klicken, um ab der aktuellen Seite zu lesen.
-Für eine einzelne Passage den Text markieren und im kleinen Auswahlmenü **RSVP**
-wählen. Die rechteckigen Farben darüber entsprechen dem Filter in der Seitenleiste.
+Für eine einzelne Passage den Text markieren und oben neben **Aa** wieder **RSVP**
+wählen. Die rechteckigen Farben im Auswahlmenü entsprechen dem Filter in der Seitenleiste.
 
 Mit der **Leertaste** starten oder pausieren. **← / →** wechseln das Wort,
 **↑ / ↓** ändern das Grundtempo zwischen 150 und 900 Wörtern pro Minute.

@@ -258,7 +258,8 @@ async function run() {
     const swatch = doc.querySelector('.selection-popup .colors svg');
     ok(swatch.getBoundingClientRect().width === 16 && doc.defaultView.getComputedStyle(swatch).clipPath === 'none',
       'Compact selection uses native rectangular color icons');
-    doc.querySelector('.motero-read-selection').click();
+    ok(!doc.querySelector('.selection-popup').textContent.includes('RSVP'), 'RSVP stays out of the floating annotation toolbar');
+    doc.querySelector('.motero-rsvp').click();
     const speed = await wait(() => doc.querySelector('.motero-speed'), 'RSVP selection', 2000);
     const controls = speed.querySelectorAll('button');
     ok(speed.querySelector('.motero-word').textContent === 'Quick', 'RSVP reads selected text');
@@ -289,6 +290,7 @@ async function run() {
     ok(!doc.body.classList.contains('motero-bookmarks-open'), 'Native Outline restores immediately after bookmark tab');
     tab.click(); doc.getElementById('viewOutline').click();
     ok(!doc.body.classList.contains('motero-bookmarks-open'), 'Repeated bookmark-to-Outline switching works even when Outline was already selected');
+    await wait(() => internal._state.sidebarView === 'outline' && doc.getElementById('viewOutline').getAttribute('aria-selected') === 'true', 'native outline tab selection');
     doc.getElementById('viewAnnotations').click();
     await wait(() => internal._state.sidebarView === 'annotations'
       && doc.getElementById('viewAnnotations').getAttribute('aria-selected') === 'true', 'native annotations tab selection');

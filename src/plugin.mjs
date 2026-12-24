@@ -232,10 +232,7 @@ export async function startup({ id, rootURI }) {
   register('renderToolbar', toolbar);
   register('renderTextSelectionPopup', ({ reader, doc, params, append }) => {
     const state = adopt(reader, doc);
-    if (state) {
-      selectionTags(state, params, append);
-      state.ui.speed.selection(params.annotation?.text || params.text, append);
-    }
+    if (state) selectionTags(state, params, append);
   });
   register('createAnnotationContextMenu', ({ reader, doc, params }) => {
     const state = adopt(reader, doc);

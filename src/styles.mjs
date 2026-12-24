@@ -1,13 +1,6 @@
 export const READER_CSS = `
 .toolbar .motero-rsvp,.motero-rsvp.toolbar-button{width:auto;padding-inline:5px;font:inherit;font-weight:600;font-size:11px}
-.motero-read-selection{display:block;width:100%;font-size:11px;color:var(--accent-blue);padding:2px;border-radius:4px}
-.motero-read-selection:hover,.motero-speed button:hover{background:var(--fill-quinary)}
-.selection-popup:has(.motero-read-selection){display:grid;grid-template-columns:1fr 44px;align-items:center}
-.selection-popup:has(.motero-read-selection) :is(.colors,.motero-quick-tags,.wide-button){grid-column:1/-1}
-.selection-popup:has(.motero-read-selection) .custom-sections{display:contents}
-.selection-popup .section:has(.motero-read-selection){border:0;padding:0;grid-column:2;grid-row:2}
-.selection-popup:has(.motero-quick-tags) .section:has(.motero-read-selection){grid-row:3}
-.motero-read-selection{text-align:center;height:24px}
+.motero-speed button:hover{background:var(--fill-quinary)}
 .motero-speed{position:fixed;bottom:8%;left:50%;transform:translateX(-50%);z-index:10000;width:min(410px,94vw);padding:12px;background:var(--material-background);color:var(--fill-primary);border:var(--material-panedivider);border-radius:12px;box-shadow:0 6px 26px #0003;text-align:center;outline:none}
 .motero-speed>div:first-child{font-size:12px;color:var(--fill-secondary)}
 .motero-word{height:80px;display:grid;grid-template-columns:1fr auto 1fr;align-items:center;font:26px monospace;white-space:nowrap;direction:ltr}

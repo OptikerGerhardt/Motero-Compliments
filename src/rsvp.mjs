@@ -76,16 +76,22 @@ export class SpeedReader {
     const appearance = this.doc.getElementById('appearance');
     if (!appearance) return;
     this.button = element(this.doc, 'button', 'RSVP', { type: 'button', class: 'toolbar-button motero-rsvp',
-      title: this.state.t('Schnelllesen ab aktueller Seite', 'Speed read from current page'), 'data-tabstop': '1' });
-    this.button.addEventListener('click', () => this.panel ? this.close() : this.open());
+      title: this.state.t('Auswahl oder ab aktueller Seite lesen', 'Read selection or from current page'), 'data-tabstop': '1' });
+    const selectedText = () => {
+      const reader = this.state.internal;
+      const key = reader._lastViewPrimary === false ? 'secondaryViewSelectionPopup' : 'primaryViewSelectionPopup';
+      return reader.getSelection?.()?.text || reader._state[key]?.annotation?.text;
+    };
+    // Capture before the toolbar takes focus and dismisses the selection.
+    let pending;
+    this.button.addEventListener('pointerdown', () => { pending = selectedText(); });
+    this.button.addEventListener('click', event => {
+      const text = event.detail && pending || selectedText();
+      pending = null;
+      if (this.panel) this.close();
+      else this.open(text);
+    });
     appearance.before(this.button);
-  }
-  selection(text, append) {
-    if (!text?.trim()) return;
-    const button = element(this.doc, 'button', 'RSVP', { type: 'button', class: 'motero-read-selection',
-      title: this.state.t('Auswahl schnelllesen', 'Speed read selection') });
-    button.addEventListener('click', () => this.open(text));
-    append(button);
   }
   open(text) {
     if (this.state.closed) return;
@@ -241,6 +247,5 @@ export class SpeedReader {
   destroy() {
     this.close();
     this.button?.remove();
-    for (const btn of this.doc.querySelectorAll('.motero-read-selection')) btn.remove();
   }
 }
