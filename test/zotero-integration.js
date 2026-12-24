@@ -206,8 +206,9 @@ async function run() {
       await wait(() => bookmarks()[0]?.color === expected && menu.state !== 'open', 'bookmark color ' + label, 3000);
       ok(bookmarks()[0].id === markID, 'Bookmark identity survives color change to ' + label);
     }
+    const pinNames = ['Kant','Wille','Philosophie','Moral','Wille/Macht','Künstler','Platon','Erkenntnistheorie und Metaphysik','Extra','Other','Last'];
     const originalNote = Components.utils.cloneInto({ type: 'note', color: '#000000',
-      comment: 'Ordinary black note', tags: Array.from({ length: 11 }, (_, i) => ({ name: 'Tag ' + i })), pageLabel: '1', sortIndex: '00000|000000|00100',
+      comment: 'Ordinary black note', tags: pinNames.map(name => ({ name })), pageLabel: '1', sortIndex: '00000|000000|00100',
       position: { pageIndex: 0, rects: [[120, 686, 142, 708]] } }, win);
     view._onAddAnnotation(originalNote, false);
     await wait(() => internal._state.annotations.some(a => a.comment === 'Ordinary black note'), 'ordinary note');
@@ -223,6 +224,30 @@ async function run() {
     ok(display.filter(i => i.kind === 'noteIcon').length === 1, 'Native bookmark sticky-note icon is suppressed; ordinary black note is preserved');
     const sourceStyle = internal._state.annotations.find(a => a.comment === 'Ordinary black note');
     await Zotero.Tags.setColor(attachment.libraryID, 'Quick test', '#5fb236', 0);
+    for (const [i, color] of ['#ff8c00','#0088ff','#00a080','#b44280','#6060ff','#888888','#8844ee','#ff4444'].entries()) {
+      await Zotero.Tags.setColor(attachment.libraryID, 'Color ' + i, color, i + 1);
+    }
+    const pinKey = 'extensions.moteroCompliments.pins.' + attachment.libraryID + '.' + attachment.key;
+    const pinAction = async (name, action) => {
+      const tag = await wait(() => [...doc.querySelectorAll('#selector .tags button.tag')].find(t => t.textContent === name), 'sidebar tag ' + name, 4000);
+      tag.dispatchEvent(new reader._iframeWindow.MouseEvent('contextmenu', Components.utils.cloneInto({
+        bubbles: true, cancelable: true, clientX: 55, clientY: 210, button: 2
+      }, reader._iframeWindow)));
+      const item = await wait(() => [...reader._popupset.querySelectorAll('menuitem')].find(i =>
+        i.getAttribute('label') === action && i.parentElement?.state === 'open')
+        || [...doc.querySelectorAll('.context-menu button')].find(i => i.textContent === action), 'tag action ' + action, 3000);
+      if (item.localName === 'menuitem') item.parentElement.activateItem(item);
+      else item.click();
+      await wait(() => !doc.querySelector('.context-menu') && item.parentElement?.state !== 'open', 'tag menu closed', 2000);
+    };
+    await pinAction('Kant', 'Pin');
+    await wait(() => Zotero.Prefs.get(pinKey, true) === '["Kant"]', 'saved pin', 3000);
+    await pinAction('Kant', 'Unpin');
+    await wait(() => Zotero.Prefs.get(pinKey, true) === '[]', 'removed pin', 3000);
+    Zotero.Prefs.set(pinKey, JSON.stringify(pinNames.slice(0,7)), true);
+    await pinAction(pinNames[7], 'Pin');
+    await wait(() => Zotero.Prefs.get(pinKey, true) === JSON.stringify(pinNames.slice(0,8)), 'eight pins', 3000);
+    ok(true, 'Pin and unpin through native sidebar context menu');
     view._onOpenAnnotationContextMenu(Components.utils.cloneInto({
       ids: [sourceStyle.id], currentID: sourceStyle.id, view: true, x: 140, y: 180
     }, win));
@@ -233,12 +258,21 @@ async function run() {
     ok(colorRow.offsetHeight < 60 && palette.querySelectorAll('.motero-actions-row button').length >= 3,
       'Palette places colors on one row above Motero actions');
     const quick = palette.querySelector('.motero-quick-tags button');
-    const tagsRow = quick.parentElement;
-    ok(tagsRow.children.length >= 12 && tagsRow.scrollWidth <= tagsRow.clientWidth + 1
-      && tagsRow.scrollHeight <= tagsRow.clientHeight + 1, 'All twelve tags visible without scrolling');
+    const checkStrips = (container, selector) => {
+      const tags = [...container.querySelectorAll('.motero-color-tag')];
+      const colors = [...container.querySelectorAll(selector)];
+      const mid = el => el.getBoundingClientRect().left + el.getBoundingClientRect().width / 2;
+      ok(tags.length === 9 && [0,-1].every(i => Math.abs(mid(tags.at(i)) - mid(colors.at(i))) < 1),
+        'Nine quick tags line up with first and last swatches');
+      const rows = [...container.querySelectorAll('.motero-pin-row')];
+      ok(rows.length === 2 && rows.every(r => r.children.length === 4 && r.scrollWidth <= r.clientWidth + 1)
+        && rows.flatMap(r => [...r.children]).every((b,i) => b.title === pinNames[i])
+        && rows[1].lastChild.scrollWidth > rows[1].lastChild.clientWidth, 'Ordered four-column pins with ellipsis');
+    };
     ok(quick.title === 'Quick test', 'Library quick tags precede document tags');
     await Zotero.Promise.delay(150);
     await captureReader('/palette.png');
+    checkStrips(palette, '.motero-palette-colors button');
     const aligned = svg => {
       const r = svg.getBoundingClientRect(), b = svg.closest('button').getBoundingClientRect();
       return Math.abs(r.x + r.width / 2 - b.x - b.width / 2) < 1 && Math.abs(r.y + r.height / 2 - b.y - b.height / 2) < 1;
@@ -268,6 +302,7 @@ async function run() {
     await Zotero.Promise.delay(150);
     await tagButton();
     await captureReader('/selection.png');
+    checkStrips(doc.querySelector('.selection-popup'), '.colors button');
     const swatch = doc.querySelector('.selection-popup .colors svg');
     ok(aligned(swatch) && swatch.getBoundingClientRect().width === 16 && doc.defaultView.getComputedStyle(swatch).clipPath === 'none',
       'Compact selection uses native rectangular color icons');

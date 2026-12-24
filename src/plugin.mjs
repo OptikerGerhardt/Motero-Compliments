@@ -1,4 +1,4 @@
-import { selectionTags, syncPalette } from './annotation-palette.mjs';
+import { appendPin, selectionTags, syncPalette } from './annotation-palette.mjs';
 import { colors } from './colors.mjs';
 import { settings, preferenceKey, pageBookmarks, bookmarkAnnotation, SerialQueue } from './core.mjs';
 import { PDFView } from './pdf.mjs';
@@ -235,6 +235,10 @@ export async function startup({ id, rootURI }) {
   register('renderTextSelectionPopup', ({ reader, doc, params, append }) => {
     const state = adopt(reader, doc);
     if (state) selectionTags(state, params, append);
+  });
+  register('createSelectorContextMenu', ({ reader, doc, append }) => {
+    const state = adopt(reader, doc);
+    if (state?.sidebarTag) appendPin(state, append);
   });
   register('createAnnotationContextMenu', ({ reader, doc, params }) => {
     const state = adopt(reader, doc);

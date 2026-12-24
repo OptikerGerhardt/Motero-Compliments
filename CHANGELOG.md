@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.8.0
+
+- Keep colored library quick tags in one row. Align the outer hashtags with the outer annotation colors and increase the button height.
+- Right-click a tag in the PDF sidebar filter to pin or unpin it. Show up to eight local pins per attachment in click order below the colored tags, replacing the list of all document tags.
+- Share space between four labels per row. Truncate long names with an ellipsis and show the full tag on hover.
+
 ## 0.7.0
 
 - Anchor the right-click palette to the annotation, wrap all quick tags, center color hit areas and put underline to the right of More.

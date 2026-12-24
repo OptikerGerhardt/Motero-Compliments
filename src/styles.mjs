@@ -28,20 +28,25 @@ export const READER_CSS = `
 .motero-actions-row button{height:28px;flex:1;display:grid;place-items:center;border-radius:6px;color:inherit;font-size:20px}
 .motero-actions-row button:is(:hover,[aria-pressed=true]){background:var(--fill-quinary)}
 .motero-actions-row button:disabled:not([aria-pressed=true]){opacity:.4}
-.motero-quick-tags button.motero-color-tag{font-size:18px;text-align:center;color:var(--tag-color);height:25px;flex:0 0 24px;border:0;border-radius:6px;padding:0;background:transparent}
+.motero-quick-tags button.motero-color-tag{font-size:19px;line-height:1;text-align:center;color:var(--tag-color);height:30px;flex:0 0 calc(100% / 9);display:grid;place-items:center;border:0;border-radius:6px;padding:0;background:transparent}
 .motero-quick-tags button.motero-color-tag:is(:hover,[aria-pressed=true]){background:var(--fill-quinary);box-shadow:inset 0 -2px var(--tag-color)}
 .context-menu.motero-palette .motero-palette-colors .checked svg{border-radius:3px;outline:2px solid var(--fill-secondary);outline-offset:1px}
 .motero-palette-pointer{position:fixed;z-index:2147483647;width:12px;height:12px;background:var(--material-background);transform:translate(-50%,-50%) rotate(45deg);pointer-events:none;clip-path:polygon(0 0,100% 0,0 100%);box-shadow:inset 1px 1px var(--fill-quaternary)}
 .selection-popup{width:min(292px,90vw);max-width:90vw;gap:4px;padding:6px;border-radius:6px}
-.selection-popup .colors{gap:2px}
+.selection-popup .colors{gap:0;padding:0}
 .selection-popup .colors .color-button{display:grid;place-items:center;flex:1;min-width:0;padding:0;height:30px}
 .selection-popup .tool-toggle{height:24px}
 .selection-popup .tool-toggle :is(.highlight,.underline){height:22px}
 .selection-popup .custom-sections:has(.motero-quick-tags){display:contents}
 .selection-popup .section:has(.motero-quick-tags){display:contents}
 .selection-popup:has(.motero-quick-tags) .colors{order:-2}
-.motero-quick-tags{display:flex;order:-1;flex:1 0 100%;box-sizing:border-box;align-items:center;gap:3px;min-width:0;padding:2px;max-width:100%;flex-wrap:wrap;max-height:56vh;overflow-y:auto;justify-content:center}
-.motero-quick-tags button{flex:none;padding:3px 6px;border-radius:5px;font:inherit;max-width:100%;overflow-wrap:anywhere;white-space:normal;color:inherit;background:var(--fill-quinary);border:1px solid var(--tag-color,transparent)}
+.motero-quick-tags{display:flex;flex-direction:column;order:-1;flex:0 0 auto;box-sizing:border-box;gap:3px;min-width:0;width:100%;padding:0}
+.context-menu .motero-quick-tags{flex-basis:100%}
+/* Nine equal targets span eight swatches. Insetting each edge by 1/128
+   places the outer target centres at 1/16 and 15/16 of the row. */
+.motero-color-tags{display:flex;justify-content:space-between;box-sizing:border-box;padding-inline:.78125%}
+.motero-pin-row{display:grid;grid-template-columns:repeat(4,minmax(18%,auto));gap:3px;min-width:0}
+.motero-pin-row button{min-width:0;text-align:center;box-sizing:border-box;padding:3px 5px;border-radius:5px;font:inherit;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:inherit;background:var(--fill-quinary);border:1px solid transparent}
 .motero-quick-tags button:hover{background:var(--fill-quaternary)}
 .motero-quick-tags button[aria-pressed=true]{background:var(--accent-blue,#3080ff);color:white}
 

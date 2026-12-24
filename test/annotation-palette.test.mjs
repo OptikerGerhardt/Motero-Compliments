@@ -1,14 +1,15 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { quickTags, tagChanges } from '../src/annotation-palette.mjs';
+import { appendPin, quickTags, tagChanges, pinKey } from '../src/annotation-palette.mjs';
 
-test('colored tags precede frequent document tags, without truncation and no bookmark marker', () => {
+test('library colors stay separate from the first eight unique pins in click order', () => {
   const colored = new Map([['Second', { position: 1 }], ['First', { position: 0 }]]);
-  const rows = Array.from({ length: 10 }, (_, n) =>
-    ({ tags: [{ name: 'Bookmark' }, { name: String(n) }, { name: 'Most used' }] }));
-  const tags = quickTags(colored, rows);
-  assert.equal(tags.length, 13);
-  assert.deepEqual(tags.slice(0, 3).map(([name]) => name), ['First', 'Second', 'Most used']);
+  const { colors, pins } = quickTags(colored, ['Second','Bookmark','Kant','Kant','Wille','C','D','E','F','G','H','I']);
+  assert.deepEqual(colors.map(([name]) => name), ['First', 'Second']);
+  assert.deepEqual(pins, ['Kant','Wille','C','D','E','F','G','H']);
+  assert.deepEqual(quickTags(colored).pins, []);
+  assert.notEqual(pinKey({libraryID: 1,key:'A'}),pinKey({libraryID: 1,key:'B'}));
+  assert.notEqual(pinKey({libraryID: 1,key:'A'}),pinKey({libraryID: 2,key:'A'}));
 });
 
 test('quick tag toggles a mixed selection without touching colors or unrelated tags', () => {
@@ -21,4 +22,35 @@ test('quick tag toggles a mixed selection without touching colors or unrelated t
     { type: 'note', color: '#000000', comment: 'Bookmark · Heading', tags: [{ name: 'Bookmark' }] }]) {
     assert.deepEqual(tagChanges([a, { ...b, ...extra }], 'A'), []);
   }
+});
+
+test('eight pins per attachment, no eviction, unpin then append in order', () => {
+  const values = new Map();
+  globalThis.Zotero = {
+    Tags: { getColors: () => new Map([['Green', { position: 0 }]]) },
+    Prefs: { get: key => values.get(key), set: (key, value) => values.set(key, value) }
+  };
+  try {
+    const item = { libraryID: 1, key: 'ABCDEF12' };
+    const state = { reader: { _item: item }, t: (_, en) => en };
+    function command(name) {
+      state.sidebarTag = name;
+      let command;
+      appendPin(state, value => { command = value; });
+      return command;
+    }
+    const names = ['Kant','Wille','Philosophie','Moral','A','B','C','D'];
+    const pending = command('Ninth');
+    for (const name of names) command(name).onCommand();
+    assert.equal(command('Green'), undefined);
+    assert.equal(command('Ninth').disabled, true);
+    pending.onCommand();
+    assert.deepEqual(JSON.parse(values.get(pinKey(item))), names);
+    command('Kant').onCommand();
+    command('Ninth').onCommand();
+    assert.deepEqual(JSON.parse(values.get(pinKey(item))), [...names.slice(1),'Ninth']);
+    item.key = 'XYZZY123';
+    assert.equal(command('Ninth').label, 'Pin');
+  }
+  finally { delete globalThis.Zotero; }
 });

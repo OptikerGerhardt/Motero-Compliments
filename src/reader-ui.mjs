@@ -16,6 +16,12 @@ export class ReaderUI {
       const button = event.target.closest?.('.sidebar-toolbar [role=tab]');
       if (button && button.id !== 'viewMoteroBookmarks') this.setActive(false);
     };
+    // Zotero's selector event only supplies coordinates. Capture the target
+    // before React builds the menu, including keyboard context-menu requests.
+    this.captureTag = event => {
+      state.sidebarTag = event.target.closest?.('#selector .tags button.tag')?.textContent;
+    };
+    this.doc.addEventListener('contextmenu', this.captureTag, true);
     this.doc.addEventListener('click', this.nativeClick, true);
     this.sync();
   }
@@ -188,6 +194,7 @@ export class ReaderUI {
   destroy() {
     this.speed.destroy();
     this.setActive(false);
+    this.doc.removeEventListener('contextmenu', this.captureTag, true);
     this.doc.removeEventListener('click', this.nativeClick, true);
     this.doc.getElementById('viewMoteroBookmarks')?.remove();
     this.doc.getElementById('moteroBookmarksView')?.remove();

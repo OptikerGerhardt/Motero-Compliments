@@ -100,7 +100,12 @@ Strg+C-Vorlagen. Bei einer eigenen Vorlage heißt der Menübefehl **Überschrift
 
 - **Quick-Tags** stehen unter den Annotationsfarben. Zuerst kommen die farbigen
   Tags der Bibliothek in Zotero-Reihenfolge als **#** mit Namen beim Darüberfahren.
-  Darunter erscheinen die weiteren Tags aus dem PDF nach Häufigkeit. Die Liste bricht automatisch um.
+  Rechtsklick auf einen normalen Tag im Filter unten in der Anmerkungsleiste
+  und **Anheften** fügt ihn nur für dieses PDF hinzu. **Lösen** gibt den Platz
+  wieder frei. Die acht Plätze erscheinen in der Reihenfolge des Anheftens
+  in zwei Zeilen mit je vier Feldern. Bei langen Namen zeigt der Tooltip den
+  vollständigen Text. Farbige Quick-Tags belegen keinen Pin. Die Pins werden
+  lokal im Zotero-Profil pro Bibliothek und Anhang gespeichert.
   Bei einer Textauswahl zuerst die Tags wählen, dann mit einer Farbe markieren.
   Ein Rechtsklick auf eine vorhandene Annotation öffnet die Palette zum direkten
   Ändern der Farbe und Tags. Weitere Zotero-Aktionen liegen unter **…**.
