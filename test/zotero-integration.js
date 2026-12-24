@@ -15,7 +15,9 @@ async function run() {
     await Zotero.initializationPromise; await Zotero.uiReadyPromise;
     const { AddonManager } = ChromeUtils.importESModule('resource://gre/modules/AddonManager.sys.mjs');
     let addon = await AddonManager.getAddonByID('motero-compliments@optikergerhardt');
-    ok(addon?.isActive, 'Packaged XPI is installed and active');
+    if (TEST_CHECK_UPDATES && addon?.appDisabled) {
+      ok(!addon.userDisabled, 'Previous XPI is installed but incompatible with this Zotero version');
+    } else ok(addon?.isActive, 'Packaged XPI is installed and active');
     if (TEST_CHECK_UPDATES) {
       const available = await new Promise((resolve, reject) => {
         let update;
@@ -244,14 +246,30 @@ async function run() {
       'remove quick tag');
     ok(true, 'Quick tag toggling retains existing tags');
     internal.closeContextMenu();
-    internal._updateState(Components.utils.cloneInto({ primaryViewSelectionPopup: {
+    const selectText = () => internal._updateState(Components.utils.cloneInto({ primaryViewSelectionPopup: {
       rect: [170, 140, 280, 160], annotation: { type: 'highlight', text: 'Quick selection', pageLabel: '1',
         sortIndex: '00000|000002|00100', position: { pageIndex: 0, rects: [[130, 410, 229, 429]] } }
     } }, reader._iframeWindow));
-    const selectTag = await wait(() => doc.querySelector('.selection-popup .motero-quick-tags button'), 'selection tags', 4000);
+    selectText();
+    const tagButton = () => wait(() => doc.querySelector('.selection-popup .motero-quick-tags button'), 'selection tags', 4000);
     await Zotero.Promise.delay(150);
+    await tagButton();
     await captureReader('/selection.png');
-    selectTag.click();
+    const swatch = doc.querySelector('.selection-popup .colors svg');
+    ok(swatch.getBoundingClientRect().width === 16 && doc.defaultView.getComputedStyle(swatch).clipPath === 'none',
+      'Compact selection uses native rectangular color icons');
+    doc.querySelector('.motero-read-selection').click();
+    const speed = await wait(() => doc.querySelector('.motero-speed'), 'RSVP selection', 2000);
+    const controls = speed.querySelectorAll('button');
+    ok(speed.querySelector('.motero-word').textContent === 'Quick', 'RSVP reads selected text');
+    controls[5].click();
+    ok(controls[5].textContent === '350 wpm', 'RSVP speed step');
+    controls[1].click();
+    await wait(() => speed.querySelector('.motero-word').textContent === 'selection', 'adaptive playback', 3000);
+    controls[6].click();
+    ok(!speed.isConnected, 'RSVP closes');
+    selectText();
+    (await tagButton()).click();
     doc.querySelector('.selection-popup .colors button').click();
     const taggedSelection = await wait(() => internal._state.annotations.find(item => item.text === 'Quick selection'), 'tagged selection');
     ok(taggedSelection.tags.some(tag => tag.name === 'Quick test'), 'Quick tag chosen before color persists on the new highlight');
@@ -278,6 +296,10 @@ async function run() {
     reader.navigate({ pageIndex: 5 }); await wait(() => viewer.currentPageNumber === 6, 'intrinsic rotation page');
     await wait(() => toggle(5), 'rotated page corner');
     ok(true, 'Intrinsic PDF rotation is supported');
+    doc.querySelector('.motero-rsvp').click();
+    await wait(() => doc.querySelector('.motero-speed')?.textContent.includes('Page 6 '), 'RSVP starts from PDF page 6', 3000);
+    await captureReader('/speed.png');
+    doc.querySelector('.motero-rsvp').click();
     tab.click(); panel.querySelector('.motero-go').click();
     await wait(() => viewer.currentPageNumber === 1, 'sidebar bookmark jump');
     ok(true, 'Bookmark sidebar jumps to the stored page');

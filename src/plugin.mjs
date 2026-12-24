@@ -11,6 +11,7 @@ import { bookmarkToggleOff } from './vendor/motero/reader-bookmark.mjs';
 export { signal as readerSignal } from './bridge.mjs';
 
 const bookmarkColorPref = 'extensions.moteroCompliments.bookmarkColor';
+let resources;
 let removeCopySettings;
 const states = new Map();
 const bindings = [];
@@ -224,12 +225,17 @@ function toolbar({ reader, doc }) {
 export async function startup({ id, rootURI }) {
   // Reader event handlers are registered synchronously during plugin startup.
   active = true; pluginID = id; pluginRoot = rootURI;
+  resources = Services.io.getProtocolHandler('resource').QueryInterface(Components.interfaces.nsIResProtocolHandler);
+  resources.setSubstitution('motero-compliments', Services.io.newURI(rootURI));
   removeCopySettings = registerCopySettings(t);
   const register = (type, fn) => { Zotero.Reader.registerEventListener(type, fn, id); bindings.push([type, fn]); };
   register('renderToolbar', toolbar);
   register('renderTextSelectionPopup', ({ reader, doc, params, append }) => {
     const state = adopt(reader, doc);
-    if (state) selectionTags(state, params, append);
+    if (state) {
+      selectionTags(state, params, append);
+      state.ui.speed.selection(params.annotation?.text || params.text, append);
+    }
   });
   register('createAnnotationContextMenu', ({ reader, doc, params }) => {
     const state = adopt(reader, doc);
@@ -260,6 +266,7 @@ export function shutdown() {
   bindings.length = 0;
   for (const state of states.values()) state.destroy();
   states.clear();
+  resources?.setSubstitution('motero-compliments', null);
 }
 
 export { writeOutlineCopy } from './outline-file.mjs';

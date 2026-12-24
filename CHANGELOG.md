@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.6.0
+
+- Support Zotero 11, including packaged PDF crop analysis and outline refresh after saving.
+- Make the selection and annotation palettes smaller. Match the rectangular color swatches in Zotero's sidebar and keep quick tags below them.
+- Add an adaptive RSVP speed reader for selected PDF text or consecutive pages starting at the current page. Use Space to play or pause and the arrow keys to step through words or change speed.
+
 ## 0.5.0
 
 - Apply manual crops to all pages immediately. Preview automatic frames throughout the document and refine them in the background. Fit to the wider typical page across odd and even pages, including Reset Zoom.
