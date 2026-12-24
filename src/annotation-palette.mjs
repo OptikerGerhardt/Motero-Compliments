@@ -3,16 +3,48 @@ import { isReaderBookmark } from './core.mjs';
 import { icon } from './icons.mjs';
 import { element } from './ui.mjs';
 
-export function quickTags(colored, annotations) {
-  const available = new Map([...colored].sort((a, b) => a[1].position - b[1].position));
-  const usage = new Map();
-  for (const annotation of annotations) {
-    for (const { name } of annotation.tags || []) {
-      if (name && !available.has(name)) usage.set(name, (usage.get(name) || 0) + 1);
+const PIN_LIMIT = 8;
+const usable = name => typeof name === 'string' && name.trim() && !/^(bookmark|lesezeichen)$/i.test(name.trim());
+
+export function pinKey({ libraryID, key }) {
+  return `extensions.moteroCompliments.pins.${libraryID}.${key}`;
+}
+
+export function quickTags(colored, pinned = []) {
+  const colors = [...colored].filter(([name]) => usable(name)).sort((a,b) => a[1].position - b[1].position);
+  const pins = [...new Set(pinned)].filter(name => usable(name) && !colored.has(name)).slice(0, PIN_LIMIT);
+  return { colors, pins };
+}
+
+function getTags(item) {
+  let pins;
+  try { pins = JSON.parse(Zotero.Prefs.get(pinKey(item), true) || '[]'); }
+  catch { pins = []; }
+  return quickTags(Zotero.Tags.getColors(item.libraryID), Array.isArray(pins) ? pins : []);
+}
+
+function pinCommand(state, name) {
+  const { reader: { _item: item }, t } = state;
+  const { pins, colors } = getTags(item);
+  if (!usable(name) || colors.some(([key]) => key === name)) return;
+  const remove = pins.includes(name);
+  const full = !remove && pins.length >= PIN_LIMIT;
+  return {
+    label: remove ? t('Lösen', 'Unpin') : full ? t('Alle 8 Plätze belegt', 'All 8 slots in use') : t('Anheften', 'Pin'),
+    disabled: full, persistent: true,
+    onCommand() {
+      if (state.closed || full) return;
+      let { pins: latest } = getTags(item);
+      if (remove) latest = latest.filter(tag => tag !== name);
+      else if (!latest.includes(name) && latest.length < PIN_LIMIT) latest.push(name);
+      Zotero.Prefs.set(pinKey(item), JSON.stringify(latest), true);
     }
-  }
-  for (const [name] of [...usage].sort((a, b) => b[1] - a[1])) available.set(name, {});
-  return [...available].filter(([name]) => name.trim() && !/^(bookmark|lesezeichen)$/i.test(name.trim()));
+  };
+}
+
+export function appendPin(state, append) {
+  const command = pinCommand(state, state.sidebarTag);
+  if (command) append(command);
 }
 
 const has = (annotation, name) => annotation.tags?.some(tag => tag.name === name);
@@ -28,10 +60,10 @@ export function tagChanges(items, name) {
 
 function tagRow(state, current, update) {
   const { doc, reader } = state;
-  const tags = quickTags(Zotero.Tags.getColors(reader._item.libraryID), state.annotations());
-  if (!tags.length) return null;
+  const { colors, pins } = getTags(reader._item);
+  if (!colors.length && !pins.length) return null;
   const row = element(doc, 'div', undefined, { class: 'motero-quick-tags', 'data-tabstop': '1' });
-  for (const [name, { color }] of tags) {
+  function tagButton(name, color) {
     const button = element(doc, 'button', color ? '#' : name, { type: 'button', title: name, 'aria-label': name, 'aria-pressed': String(current().every(item => has(item, name))) });
     if (color) {
       button.className = 'motero-color-tag';
@@ -46,7 +78,23 @@ function tagRow(state, current, update) {
       update(changes);
       button.setAttribute('aria-pressed', String(changes[0].tags.some(tag => tag.name === name)));
     });
-    row.append(button);
+    if (!color) button.addEventListener('contextmenu', event => {
+      event.preventDefault();
+      event.stopPropagation();
+      const command = pinCommand(state, name);
+      if (command) reader._openContextMenu({ x: event.clientX, y: event.clientY, itemGroups: [[command]] });
+    });
+    return button;
+  }
+  if (colors.length) {
+    const strip = element(doc, 'div', undefined, { class: 'motero-color-tags' });
+    for (const [name, { color }] of colors) strip.append(tagButton(name, color));
+    row.append(strip);
+  }
+  for (let i = 0; i < pins.length; i += 4) {
+    const strip = element(doc, 'div', undefined, { class: 'motero-pin-row' });
+    for (const name of pins.slice(i, i + 4)) strip.append(tagButton(name));
+    row.append(strip);
   }
   return row;
 }

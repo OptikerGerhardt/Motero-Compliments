@@ -1,3 +1,12 @@
+# Verifikation für 0.8.0
+
+Zotero Desktop unter Linux x86_64, synthetische PDF mit 64 Seiten.
+Die Integrationstests prüfen das Anheften und Lösen im nativen Filtermenü,
+die Ausrichtung der neun farbigen Tags an den äußeren Farbfeldern und
+die Reihenfolge und Kürzung der acht Pins in beiden Paletten. Die Modultests
+prüfen die Trennung nach Anhang und Bibliothek sowie das Verhalten bei
+vollem Raster. Windows und macOS wurden nicht getestet.
+
 # Verifikation für 0.7.0
 
 Linux x86_64, isolierte Profile mit Zotero Desktop 11.0 und 10.0.10,
