@@ -113,8 +113,8 @@ async function run() {
     ok(!appearance.querySelector('select') && appearance.querySelectorAll('.split-toggle').length === 4,
       'Crop, fit, marginal-note and reference choices use native segmented buttons');
     ok(!appearance.querySelector('[name=peek]'), 'There is no second conflicting Original view state');
-    ok(!Zotero.Reader._registeredListeners.some(x => x.pluginID === 'motero-compliments@optikergerhardt' && x.type === 'createViewContextMenu'),
-      'Plugin registers no crop or bookmark entries in the reader context menu');
+    ok(Zotero.Reader._registeredListeners.some(x => x.pluginID === 'motero-compliments@optikergerhardt' && x.type === 'createViewContextMenu'),
+      'Reader registers RSVP text command');
 
     const nativeLabel = appearance.closest('.appearance-popup').querySelector('.group:not(.motero-crop-settings) .option>label');
     const font = node => doc.defaultView.getComputedStyle(node).font;
@@ -188,7 +188,8 @@ async function run() {
     ok(Math.abs(marker.getBoundingClientRect().top - pageDiv.getBoundingClientRect().top - visibleTop) < 2,
       'Saved flag touches the cropped top edge');
     ok(Number(win.getComputedStyle(marker).opacity) === .65, 'Saved bookmark uses the requested increased opacity');
-    ok(win.getComputedStyle(marker).width === '42px' && win.getComputedStyle(marker).height === '60px', 'PDF flag uses Motero proportions');
+    ok(Math.abs(parseFloat(win.getComputedStyle(marker).width) - viewer.getPageView(0).viewport.scale * 17.5) < 1
+      && Math.abs(marker.getBoundingClientRect().width / marker.getBoundingClientRect().height - .7) < .02, 'PDF flag uses scaled Motero proportions');
     ok(Number(win.getComputedStyle(toggle(0)).opacity) === 0, 'Saved bookmark does not expose the toggle outside hover or focus');
     const inspector = Zotero.getMainWindow().InspectorUtils;
     inspector.addPseudoClassLock(corner(0), ':hover');
@@ -293,6 +294,22 @@ async function run() {
       'remove quick tag');
     ok(true, 'Quick tag toggling retains existing tags');
     internal.closeContextMenu();
+    ok(doc.querySelectorAll('#selector .motero-pinned').length === 8, 'Pins visible in sidebar');
+    await pinAction('Kant', 'Clear all pins');
+    await wait(() => !doc.querySelector('#selector .motero-pinned'), 'clear sidebar pins', 3000);
+    ok(!Zotero.Prefs.get(pinKey, true), 'Clear all removes only attachment pins');
+    Zotero.Prefs.set(pinKey, JSON.stringify(pinNames.slice(0,8)), true);
+    view._onOpenViewContextMenu(Components.utils.cloneInto({ x: 220, y: 120,
+      position: { pageIndex: 0, rects: [[137,646,163,663]] }
+    }, win));
+    const fromHere = await wait(() => [...reader._popupset.querySelectorAll('menuitem')].find(item =>
+      item.getAttribute('label') === 'RSVP from here' && item.parentElement?.state === 'open'), 'RSVP context action', 4000);
+    const readLabel = internal._getString('reader-read-aloud-from-here');
+    const readItem = [...fromHere.parentElement.children].find(item => item.getAttribute('label') === readLabel);
+    ok(!readItem || readItem.nextElementSibling === fromHere, 'RSVP immediately follows Read Aloud when available');
+    fromHere.parentElement.activateItem(fromHere);
+    await wait(() => doc.querySelector('.motero-word')?.textContent === 'reading', 'RSVP from word under pointer', 5000);
+    doc.querySelector('.motero-rsvp').click();
     const selectText = (single = false) => internal._updateState(Components.utils.cloneInto({ primaryViewSelectionPopup: {
       rect: [170, 140, 280, 160], annotation: { type: 'highlight', text: single ? 'e' : 'reading content', pageLabel: '1',
         sortIndex: '00000|000002|00100', position: { pageIndex: 0, rects: single ? [[138, 646, 145, 663]] : [[137, 646, 211, 663]] } }
@@ -446,9 +463,25 @@ async function run() {
     reader.navigate({ pageIndex: 0 });
     await wait(() => viewer.currentPageNumber === 1, 'return to odd page');
     ok(JSON.stringify(bookmarks()[0].position) === storedPosition, 'Changing crop never rewrites bookmark annotation coordinates');
+    const originalScrollMode = viewer.scrollMode;
+    viewer.scrollMode = 2;
+    viewer.currentScaleValue = .24;
+    await wait(() => viewer.getPageView(viewer.currentPageNumber - 1).div.hasAttribute('data-motero-current')
+      && toggle(0)?.getBoundingClientRect().width < 10, 'scaled wrapped flags', 6000);
+    await Zotero.Promise.delay(300);
+    await captureReader('/wrapped.png');
+    const outlineStyle = win.getComputedStyle(win.document.querySelector('[data-motero-current]'), '::before');
+    ok(outlineStyle.display !== 'none' && outlineStyle.boxShadow !== 'none', 'Visible current page outline in Wrapped');
+    ok(Math.abs(toggle(0).getBoundingClientRect().width - corner(0).querySelector('svg').getBoundingClientRect().width) < 1,
+      'Wrapped bookmark hit area follows marker');
+    viewer.scrollMode = originalScrollMode;
+    viewer.currentScaleValue = manualScale;
+    await wait(() => !win.document.querySelector('[data-motero-current]'), 'remove wrapped outline', 3000);
     viewer.pagesRotation = 90; await Zotero.Promise.delay(300);
     ok(viewer.getPageView(0).div.style.clipPath.includes('inset('), 'Crop and flag survive user view rotation');
     viewer.pagesRotation = 0;
+    reader.navigate({ pageIndex: 0 });
+    await wait(() => viewer.currentPageNumber === 1 && toggle(0), 'restore first page after wrapped test');
     const cancelSettings = await openAppearance(); clickText(cancelSettings, 'Edit frame…');
     const cancelEditor = await wait(() => doc.querySelector('dialog canvas')?.closest('dialog'), 'cancel preview');
     await wait(() => [...cancelEditor.querySelectorAll('button')].find(b => b.textContent === 'Apply' && !b.disabled), 'cancel editor ready');
@@ -842,6 +875,8 @@ async function checkMarkdownCopy({ reader, attachment, win, view, internal, doc,
   const rsvp = Zotero.Utilities.Internal.openPreferences('motero-rsvp');
   const pane = await wait(() => rsvp.document.getElementById('motero-rsvp-settings'), 'RSVP settings pane', 6000);
   ok(pane.querySelectorAll('checkbox').length === 5, 'RSVP controls in Zotero preferences');
+  await wait(() => rsvp.document.querySelector('#motero-dictionaries button'), 'dictionary manager', 3000);
+  ok(rsvp.document.querySelectorAll('[preference^="extensions.moteroCompliments.dict."]').length >= 5, 'Dictionary and copy preferences');
   const preferences = rsvp;
   await preferences.Zotero_Preferences.navigateToPane('zotero-prefpane-cite');
   const settingsButton = await wait(() => preferences.document.querySelector('#motero-copy-settings button'),
@@ -892,7 +927,7 @@ async function checkMarkdownCopy({ reader, attachment, win, view, internal, doc,
   const clipboard = () => Zotero.Utilities.Internal.getClipboard('text/plain');
   const copiedIDs = [];
   for (const [color, frame] of [['#aaaaaa', win], ['#5fb236', reader._iframeWindow]]) {
-    const text = 'Section ' + color;
+    const text = 'Met ho d e ' + color;
     view._onAddAnnotation(Components.utils.cloneInto({
       type: 'highlight', color, text, comment: 'Private note', pageLabel: 'i',
       sortIndex: '00000|000000|00101', position: { pageIndex: 0, rects: [[120, 420, 222, 439]] }
@@ -907,9 +942,10 @@ async function checkMarkdownCopy({ reader, attachment, win, view, internal, doc,
     const input = Components.utils.unwaiveXrays(frame).windowUtils.setHandlingUserInput(true);
     try { frame.document.execCommand('copy'); }
     finally { input.destruct(); }
+    const corrected = 'Methode ' + color;
     const expected = color === '#aaaaaa'
-      ? '[' + text + '](zotero://open-pdf/library/items/' + attachment.key + '?page=1&annotation=' + highlight.id + ')'
-      : '“' + text + '” — [Author](zotero://select/library/items/' + book.key + ') author2025';
+      ? '[' + corrected + '](zotero://open-pdf/library/items/' + attachment.key + '?page=1&annotation=' + highlight.id + ')'
+      : '“' + corrected + '” — [Author](zotero://select/library/items/' + book.key + ') author2025';
     ok(clipboard() === expected, 'Native copy uses the saved template for ' + color);
   }
   internal._annotationManager.deleteAnnotations(Components.utils.cloneInto(copiedIDs, reader._iframeWindow));

@@ -15,7 +15,7 @@ nicht automatisch verifiziert.
 
 ## Schnelllesen mit RSVP
 
-**RSVP** steht ausschließlich oben neben **Aa**. Ohne Auswahl beginnt der
+**RSVP** steht oben neben **Aa**. Ein Rechtsklick im PDF-Text öffnet das Menü mit **RSVP ab hier**. Ohne Auswahl beginnt der
 Reader auf der aktuellen PDF-Seite. Ein markierter Buchstabe oder ein Wort
 legt den Startpunkt fest. Bei mehreren Wörtern pausiert die Wiedergabe am
 Ende der Auswahl. Mit **Play** oder der **Leertaste** geht es direkt weiter.
@@ -35,6 +35,19 @@ filtert Zeichen nach ihrer Position. Fußnoten innerhalb des sichtbaren Bereichs
 bleiben erhalten. Die OCR-Korrektur verbindet z. B. „W o r t“ und „Zei|chen“.
 Im PDF-Lesemodus von Zotero 11 bleiben die Zeichenpositionen durch unsichtbare
 Verbindungszeichen erhalten. Das PDF wird nicht umgeschrieben.
+
+Unter **Einstellungen → RSVP** kannst du Deutsch, Englisch, Französisch
+und den Wortschatz der aktuellen PDF einzeln aktivieren. So kann der Reader
+„Met ho d e“ als „Methode“ erkennen. Die Erkennung nutzt Wörter aus dem
+lokalen Zotero-Volltextcache und den verarbeiteten Seiten. Die Korrektur
+beim Kopieren lässt sich separat abschalten. Eigene UTF-8-Wortlisten
+(.txt oder .dic, ein Eintrag pro Zeile, ohne Auswertung von Beugungsregeln)
+bleiben am ausgewählten Pfad. Entfernen löst die Verknüpfung.
+
+In der umbrochenen Ansicht markiert eine Kontur die aktuelle Seite.
+Bei aktivem Zuschnitt orientiert sich das Raster an typischen Seitenmaßen.
+Beim Herauszoomen wird mehr vom automatisch beschnittenen Rand sichtbar.
+Fahnen und ihr Abstand zum Rand skalieren mit der PDF-Seite.
 
 ## Anmerkungen und Überschriften als Markdown kopieren
 
@@ -102,7 +115,11 @@ Strg+C-Vorlagen. Bei einer eigenen Vorlage heißt der Menübefehl **Überschrift
   Tags der Bibliothek in Zotero-Reihenfolge als **#** mit Namen beim Darüberfahren.
   Rechtsklick auf einen normalen Tag im Filter unten in der Anmerkungsleiste
   und **Anheften** fügt ihn nur für dieses PDF hinzu. **Lösen** gibt den Platz
-  wieder frei. Die acht Plätze erscheinen in der Reihenfolge des Anheftens
+  wieder frei. **Alle Pins lösen** setzt die Auswahl für diese PDF zurück.
+  Angeheftete Tags stehen im Filter unter den farbigen Tags in Pin-Reihenfolge.
+  Die Palette füllt freie Plätze mit den häufigsten übrigen Tags der PDF auf.
+  Unter **Einstellungen → RSVP → Quick Tags** sind beide Gruppen einzeln
+  abschaltbar. Die acht Dokument-Tags erscheinen
   in zwei Zeilen mit je vier Feldern. Bei langen Namen zeigt der Tooltip den
   vollständigen Text. Farbige Quick-Tags belegen keinen Pin. Die Pins werden
   lokal im Zotero-Profil pro Bibliothek und Anhang gespeichert.

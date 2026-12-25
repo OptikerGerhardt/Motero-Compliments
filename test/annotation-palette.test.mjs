@@ -54,3 +54,18 @@ test('eight pins per attachment, no eviction, unpin then append in order', () =>
   }
   finally { delete globalThis.Zotero; }
 });
+
+test('pinned names take priority, frequent document tags fill remaining slots without duplicating colors', async () => {
+  const { documentTags } = await import('../src/annotation-palette.mjs');
+  const colored = new Map([['Color',{position:0}]]);
+  const annotations = Array.from({length:12}, (_, i) => ({
+    tags: [{name:'Frequent'},{name:'Color'},{name:'Bookmark'},{name:'Word ' + i}]
+  }));
+  const common = documentTags(quickTags(colored), annotations);
+  assert.equal(common.length, 8);
+  assert.equal(common[0], 'Frequent');
+  assert.ok(!common.includes('Bookmark') && !common.includes('Color'));
+  const pins = documentTags(quickTags(colored, ['Word 9','Word 3']), annotations);
+  assert.deepEqual(pins.slice(0,3), ['Word 9','Word 3','Frequent']);
+  assert.equal(new Set(pins).size, 8);
+});

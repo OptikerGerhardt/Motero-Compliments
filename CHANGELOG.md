@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.9.0
+
+- Fill eight document tag slots with pins first and frequently used tags next. Keep pins above ordinary tags in the filter, clear all pins per PDF and toggle both tag groups independently.
+- Add local German, English, French and custom word lists plus document vocabulary for OCR repair in copied annotations, RSVP and reading mode.
+- Align RSVP with the appearance control and add RSVP from here to the PDF context menu.
+- Scale bookmark flags, hit areas and offsets with zoom. Mark the current wrapped page and stabilize cropped overview cells across unusually sized pages.
+- Distinguish marginal notes from marginal references in automatic cropping.
+
 ## 0.8.0
 
 - Keep colored library quick tags in one row. Align the outer hashtags with the outer annotation colors and increase the button height.

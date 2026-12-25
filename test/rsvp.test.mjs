@@ -46,3 +46,28 @@ test('filter on glyph centres and start at the exact occurrence inside a word', 
   assert.equal(pageWords(chars,viewport,crop,[[19,40,26,41]],true).last,6);
   assert.equal(pageWords(chars,viewport,null,null,true).words.length,10);
 });
+
+import { parseDictionary, learnWords } from '../src/dictionaries.mjs';
+import { readFileSync } from 'node:fs';
+
+test('German, English and French dictionary evidence joins mixed fragments and preserves offsets', () => {
+  for (const [id, input, expected] of [['de','vom Gewissen der Met ho d e  aus','vom Gewissen der Methode  aus'],
+    ['en','the met ho d e', 'the met ho d e'], ['en','met h o d','method'], ['fr','mé th o d e','méthode']]) {
+    const words = parseDictionary(readFileSync('node_modules/dictionary-' + id + '/index.dic','utf8'));
+    const output = joinOCR(input, word => words.has(word.toLowerCase()));
+    assert.equal(output.length,input.length);
+    assert.equal(output.replace(/\u2060/g,''),expected);
+  }
+  assert.equal(joinOCR('Met ho d e', () => false),'Met ho d e');
+  assert.equal(joinOCR('in dem Haus', () => true),'in dem Haus');
+  assert.equal(joinOCR('Met ho\nd e', () => true),'Met ho\nd e');
+});
+
+test('local and document vocabulary preserve historical spelling', () => {
+  const words = parseDictionary('2\nAbrakadabra/X\nSprachform');
+  learnWords(words,'Die Causalität.');
+  const known = w => words.has(w.toLowerCase());
+  assert.equal(extractWords('Causa li t ä t',true,known)[0], 'Causalität');
+  assert.equal(extractWords('Sprach f o rm',true,known)[0], 'Sprachform');
+  assert.deepEqual(extractWords('Causa li t ä t',false,known), ['Causa','li','t','ä','t']);
+});

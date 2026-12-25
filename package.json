@@ -1,6 +1,6 @@
 {
   "name": "motero-compliments",
-  "version": "0.8.0",
+  "version": "0.9.0",
   "private": true,
   "type": "module",
   "license": "AGPL-3.0-only",
@@ -13,6 +13,9 @@
     "release:prepare": "npm test && npm run build && node scripts/prepare-release.mjs"
   },
   "devDependencies": {
+    "dictionary-de": "3.0.0",
+    "dictionary-en": "4.0.0",
+    "dictionary-fr": "3.0.0",
     "esbuild": "0.25.12"
   },
   "dependencies": {

@@ -13,6 +13,14 @@ await cp('addon', 'dist/addon', { recursive: true });
 await cp('LICENSE', 'dist/addon/LICENSE');
 await cp('COPYING', 'dist/addon/COPYING');
 await cp('NOTICE.md', 'dist/addon/NOTICE.md');
+for (const lang of ['de', 'en', 'fr']) {
+  const dir = 'dist/addon/dictionaries/' + lang;
+  await mkdir(dir, { recursive: true });
+  for (const file of ['index.dic', 'index.aff', 'license', 'package.json']) {
+    await cp('node_modules/dictionary-' + lang + '/' + file, dir + '/' + file);
+  }
+  if (lang === 'de') await cp('LICENSE', dir + '/GPL-3.txt');
+}
 await mkdir('dist/addon/licenses', { recursive: true });
 await cp('src/vendor/crop-to-margin/LICENSE', 'dist/addon/licenses/crop-to-margin-MIT.txt');
 // Include preferred source form and build/test instructions with the AGPL binary.

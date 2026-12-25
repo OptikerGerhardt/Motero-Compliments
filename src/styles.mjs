@@ -1,5 +1,7 @@
 export const READER_CSS = `
-.toolbar .motero-rsvp,.motero-rsvp.toolbar-button{width:auto;padding-inline:5px;font:inherit;font-weight:600;font-size:11px}
+.toolbar .motero-rsvp,.motero-rsvp.toolbar-button{width:auto;padding-inline:5px;font:inherit;font-weight:600;font-size:11px;display:inline-flex;align-items:center;justify-content:center;line-height:1;padding-block:1px 0}
+#selector .tags .tag.color{order:-9}
+#selector .tags .tag.motero-pinned:before{content:'';flex:none;width:12px;height:12px;margin-inline-end:4px;background:currentColor;opacity:.65;mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='black' stroke-width='1.4' stroke-linejoin='round' stroke-linecap='round'%3E%3Cpath d='m9 1 6 6-2 1-3 3-1 3-7-7 3-1 3-3zM5.5 10.5 1 15'/%3E%3C/svg%3E") center/contain no-repeat}
 .motero-speed button:hover{background:var(--fill-quinary)}
 .motero-speed{position:fixed;bottom:8%;left:50%;transform:translateX(-50%);z-index:10000;width:min(410px,94vw);height:186px;display:flex;flex-direction:column;box-sizing:border-box;min-width:min(310px,96vw);max-width:98vw;min-height:145px;max-height:96vh;resize:both;overflow:auto;padding:12px;background:var(--material-background);color:var(--fill-primary);border:var(--material-panedivider);border-radius:12px;box-shadow:0 6px 26px #0003;text-align:center;outline:none}
 .motero-speed>div:first-child{cursor:move;user-select:none;touch-action:none;padding:4px;font-size:12px;color:var(--fill-secondary)}
@@ -101,6 +103,7 @@ export const READER_CSS = `
 `;
 
 export const PDF_CSS = `
+.pdfViewer .page[data-motero-current]::before{content:'';position:absolute;inset:var(--motero-inset,0);box-shadow:inset 0 0 0 2px var(--accent-blue,#3685df);pointer-events:none;z-index:19}
 .motero-page-corner{position:absolute;z-index:20;pointer-events:none;display:grid;place-items:start end;color:var(--primary-color,#000)}
 .motero-bookmark-marker{width:100%;height:100%;opacity:.65;pointer-events:none}
 .motero-bookmark-marker[hidden]{display:none}

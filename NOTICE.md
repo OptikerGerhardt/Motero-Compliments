@@ -28,3 +28,9 @@ The optional PDF outline exporter bundles pdf-lib 1.17.1 (MIT) and its dependenc
 The focal letter, speed steps and adaptive timing in `src/rsvp.mjs` are
 adapted from the user-supplied RSVP Reader 1.0.2 (dark adaptive strong).
 The Desktop reader controls and PDF integration are maintained here.
+
+The XPI includes unmodified dictionary data from dictionary-de 3.0.0
+(igerman98, Björn Jacke, GPL v3 option), dictionary-en 4.0.0 (en_US,
+SCOWL) and dictionary-fr 3.0.0 (Grammalecte, MPL 2.0). Each language
+directory under dictionaries contains the source .dic and .aff files,
+package metadata and the respective license and attribution notices.
