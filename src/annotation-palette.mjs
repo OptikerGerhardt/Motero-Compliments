@@ -16,6 +16,30 @@ export function quickTags(colored, pinned = []) {
   return { colors, pins };
 }
 
+export function documentTags({ colors, pins }, annotations) {
+  const skip = new Set([...pins, ...colors.map(([name]) => name)]);
+  const frequency = new Map();
+  for (const item of annotations) {
+    for (const { name } of item.tags || []) {
+      if (usable(name) && !skip.has(name)) frequency.set(name, (frequency.get(name) || 0) + 1);
+    }
+  }
+  return [...pins, ...[...frequency.keys()].sort((a,b) => frequency.get(b) - frequency.get(a)
+    || a.localeCompare(b))].slice(0, PIN_LIMIT);
+}
+
+export function syncSidebarPins(state, cleanup = false) {
+  const buttons = state.doc.querySelectorAll('#selector .tags button.tag');
+  if (!buttons.length) return;
+  const pins = cleanup ? [] : getTags(state.reader._item).pins;
+  for (const button of buttons) {
+    const index = pins.indexOf(button.textContent);
+    button.classList.toggle('motero-pinned', index >= 0);
+    if (index >= 0) button.style.order = index - PIN_LIMIT;
+    else if (button.style.order) button.style.removeProperty('order');
+  }
+}
+
 function getTags(item) {
   let pins;
   try { pins = JSON.parse(Zotero.Prefs.get(pinKey(item), true) || '[]'); }
@@ -38,6 +62,7 @@ function pinCommand(state, name) {
       if (remove) latest = latest.filter(tag => tag !== name);
       else if (!latest.includes(name) && latest.length < PIN_LIMIT) latest.push(name);
       Zotero.Prefs.set(pinKey(item), JSON.stringify(latest), true);
+      if (state.doc) syncSidebarPins(state);
     }
   };
 }
@@ -45,6 +70,14 @@ function pinCommand(state, name) {
 export function appendPin(state, append) {
   const command = pinCommand(state, state.sidebarTag);
   if (command) append(command);
+  if (state.tagArea && getTags(state.reader._item).pins.length) append({
+    label: state.t('Alle Pins lösen', 'Clear all pins'),
+    onCommand() {
+      if (state.closed) return;
+      Zotero.Prefs.clear(pinKey(state.reader._item), true);
+      syncSidebarPins(state);
+    }
+  });
 }
 
 const has = (annotation, name) => annotation.tags?.some(tag => tag.name === name);
@@ -60,7 +93,10 @@ export function tagChanges(items, name) {
 
 function tagRow(state, current, update) {
   const { doc, reader } = state;
-  const { colors, pins } = getTags(reader._item);
+  const tags = getTags(reader._item);
+  const colors = Zotero.Prefs.get('extensions.moteroCompliments.colorTags', true) === false ? [] : tags.colors;
+  const pins = Zotero.Prefs.get('extensions.moteroCompliments.documentTags', true) === false
+    ? [] : documentTags(tags, state.annotations());
   if (!colors.length && !pins.length) return null;
   const row = element(doc, 'div', undefined, { class: 'motero-quick-tags', 'data-tabstop': '1' });
   function tagButton(name, color) {

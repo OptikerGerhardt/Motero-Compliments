@@ -59,3 +59,25 @@ test('Crop to Margin fallback recovers tinted text pages while retaining all tex
   assert.ok(bounds[0] > .15 && bounds[1] > .15 && bounds[2] < .85 && bounds[3] < .75);
   assert.ok(lines.every(({ rect: r }) => bounds[0] <= r[0] && bounds[1] <= r[1] && bounds[2] >= r[2] && bounds[3] >= r[3]));
 });
+
+test('text-only bounds separate notes and references as on raster pages', () => {
+  const lines = [...body, note, reference];
+  for (const includeMarginalia of [false,true]) for (const includeReferences of [false,true]) {
+    const bounds = policyBounds(null,lines,buildReadingModel([]),0,{includeMarginalia,includeReferences});
+    assert.equal(bounds[0]<.1,includeMarginalia);
+    assert.equal(bounds[2]>.9,includeReferences);
+  }
+});
+
+test('page flags and wrapped cells scale with the cropped paper and damp outliers', async () => {
+  const { flagSize, overviewSize, overviewFrame } = await import('../src/pdf.mjs');
+  assert.deepEqual(flagSize(2,600,800), {width:35,height:50,inset:32});
+  assert.deepEqual(flagSize(.2,60,80), {width:3.5,height:5,inset:3.2});
+  const size = overviewSize([100,100,100,30,300].map(width=>({width,height:width*1.5})));
+  assert.ok(size.width >= 100 && size.width < 103);
+  for (const w of [120,400,80]) {
+    const { bounds:b, zoom, dx } = overviewFrame([.2,.3,.8,.7],w,w*1.5,size,1);
+    assert.ok(b[0] <= .2 && b[2] >= .8);
+    assert.ok(Math.abs((w*(b[2]-b[0])+2*dx)*zoom-size.width)<.001);
+  }
+});

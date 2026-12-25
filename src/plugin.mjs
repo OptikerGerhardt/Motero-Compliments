@@ -1,3 +1,4 @@
+import { initializeWords, learnCachedText } from './dictionaries.mjs';
 import { appendPin, selectionTags, syncPalette } from './annotation-palette.mjs';
 import { colors } from './colors.mjs';
 import { settings, preferenceKey, pageBookmarks, bookmarkAnnotation, SerialQueue } from './core.mjs';
@@ -26,9 +27,11 @@ export class ReaderState {
     this.key = preferenceKey(reader._item);
     try { this.options = settings(JSON.parse(Zotero.Prefs.get(this.key, true) || '{}')); }
     catch { this.options = settings({}); }
+    this.words = new Set();
     this.views = new Map(); this.dialogs = new Set(); this.buttons = new Set();
     this.queue = new SerialQueue();
     this.closed = false;
+    learnCachedText(this).catch(logError);
     this.unload = () => { this.destroy(); states.delete(reader); };
     doc.defaultView.addEventListener('unload', this.unload);
     this.observer = new doc.defaultView.MutationObserver(signal(doc.defaultView, () => this.discover()));
@@ -227,6 +230,7 @@ export async function startup({ id, rootURI }) {
   active = true; pluginID = id; pluginRoot = rootURI;
   resources = Services.io.getProtocolHandler('resource').QueryInterface(Components.interfaces.nsIResProtocolHandler);
   resources.setSubstitution('motero-compliments', Services.io.newURI(rootURI));
+  const wordsReady = initializeWords(rootURI);
   removeCopySettings = registerCopySettings(t);
   Zotero.PreferencePanes.register({ pluginID: id, id: 'motero-rsvp', label: 'RSVP',
     src: t('rsvp-de.xhtml', 'rsvp-en.xhtml') }).catch(logError);
@@ -236,9 +240,18 @@ export async function startup({ id, rootURI }) {
     const state = adopt(reader, doc);
     if (state) selectionTags(state, params, append);
   });
+  register('createViewContextMenu', ({ reader, doc, params, append }) => {
+    if (!params.position?.rects?.length) return;
+    const state = adopt(reader, doc);
+    if (!state) return;
+    const position = params.position;
+    append({ label: t('RSVP ab hier', 'RSVP from here'), onCommand: () => {
+      if (!state.closed) state.ui.speed.open({ position, text: '', fromHere: true });
+    } });
+  });
   register('createSelectorContextMenu', ({ reader, doc, append }) => {
     const state = adopt(reader, doc);
-    if (state?.sidebarTag) appendPin(state, append);
+    if (state?.tagArea) appendPin(state, append);
   });
   register('createAnnotationContextMenu', ({ reader, doc, params }) => {
     const state = adopt(reader, doc);
@@ -247,6 +260,7 @@ export async function startup({ id, rootURI }) {
       state.paletteCurrent = params.currentID;
     }
   });
+  await wordsReady;
   // Plugin enables/upgrades must also adopt already open tabs and reader windows.
   for (const reader of Zotero.Reader._readers) {
     await reader._initPromise;

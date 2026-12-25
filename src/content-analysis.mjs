@@ -98,7 +98,7 @@ export function installLayout() {
   const originalVisible = viewer._getVisiblePages, originalScroll = viewer.scrollPageIntoView;
   let closed = false;
   const active = () => !closed && viewer.viewer.hasAttribute('data-motero-cropping');
-  const trims = div => (div.getAttribute('data-motero-crop') || '0 0 0 0').split(' ').map(Number);
+  const trims = div => (div.getAttribute('data-motero-crop') || '0 0 0 0').split(' ').map(value => Number(value) * (Number(div.style.zoom) || 1));
   const visible = function () {
     const original = originalVisible.call(viewer);
     if (!active()) return original;

@@ -1,3 +1,5 @@
+import { dictionaryLookup, enabled } from './dictionaries.mjs';
+import { joinOCR } from './reading-text.mjs';
 import { formatAnnotation, outlineRows, readCopySettings } from './copy-format.mjs';
 import { canWriteOutline } from './outline-file.mjs';
 import { editHeadings } from './outline-ui.mjs';
@@ -30,14 +32,21 @@ export function listenForCopy(state, win) {
     const data = event.clipboardData;
     if (!event.isTrusted || !data || !event.defaultPrevented) return;
     const settings = readCopySettings();
-    if (!settings.enabled) return;
     try {
+      const known = enabled('copy') && dictionaryLookup(state.words);
+      const clean = text => known && text ? joinOCR(text, known).replace(/\u2060/g, '') : text;
+      if (known && !event.target?.closest?.('input, textarea, [contenteditable=true]')) {
+        const plain = data.getData('text/plain');
+        const repaired = clean(plain);
+        if (repaired !== plain) data.setData('text/plain', repaired);
+      }
+      if (!settings.enabled) return;
       const payload = data.getData('zotero/annotation');
       if (!payload) return;
       const annotations = JSON.parse(payload);
       if (!annotations.length || annotations.some(a => !a.id || a.attachmentItemID !== state.reader._item.id)) return;
       const book = sourceInfo(state.reader._item);
-      const formatted = annotations.map(a => formatAnnotation(a, book, settings));
+      const formatted = annotations.map(a => formatAnnotation({ ...a, text: clean(a.text) }, book, settings));
       // Leave the entire selection to Quick Copy if any part is unsupported.
       if (formatted.some(value => !value)) return;
       data.setData('text/plain', formatted.join('\n\n'));

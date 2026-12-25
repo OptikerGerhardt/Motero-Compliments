@@ -1,4 +1,5 @@
-import { constrainReadingFrame } from './crop-policy.mjs';
+import { learnWords } from './dictionaries.mjs';
+import { constrainReadingFrame, sideNotes } from './crop-policy.mjs';
 import { buildReadingModel, buildReadingProfiles, getReadingFit, getReadingSamples,
   getReadingMarginalia, localReadingPages, readingPageKind, resolveReadingBounds, rotateReadingBounds }
   from './vendor/motero/reading-layout.mjs';
@@ -19,6 +20,38 @@ export function spreadSize(samples) {
     }));
   }
   return { width: dimension('width'), height: dimension('height') };
+}
+
+// Motero Reader beta 351, reader-bookmark.mjs::bookmarkFlagRect.
+// Use the cropped paper as the local viewport on Desktop.
+export function flagSize(scale, width, height) {
+  const inset = Math.min(16 * scale, width / 4);
+  const w = Math.min(17.5 * scale, width - inset, height * .7);
+  return { inset, width: w, height: w / .7 };
+}
+
+export function overviewSize(samples) {
+  const typical = key => {
+    const values = samples.map(page => page[key]).filter(n => n > 0).sort((a,b) => a-b);
+    const median = values[Math.floor((values.length - 1) / 2)];
+    // Winsorize title sheets and unusually short final pages.
+    return values.reduce((sum, n) => sum + Math.max(.94 * median, Math.min(1.1 * median, n)), 0) / values.length;
+  };
+  return { width: typical('width'), height: typical('height') };
+}
+
+export function overviewFrame(b, w, h, size, reveal) {
+  function expand(lo, hi, target) {
+    const width = Math.min(1, Math.max(hi - lo, target));
+    const start = Math.max(0, Math.min(1 - width, (lo + hi - width) / 2));
+    return [start, start + width];
+  }
+  const [left,right] = expand(b[0], b[2], size.width / w * reveal);
+  const [top,bottom] = expand(b[1], b[3], size.height / h * reveal);
+  const width = (right-left)*w, height = (bottom-top)*h;
+  const zoom = Math.min(1, size.width/width, size.height/height);
+  return { bounds: [left, top, right, bottom], zoom,
+    dx: (size.width / zoom - width) / 2, dy: (size.height / zoom - height) / 2 };
 }
 
 const FULL = [0, 0, 1, 1];
@@ -59,7 +92,9 @@ export class Analysis {
   async extract(renderer, index, textOnly = false) {
     const result = await renderer.extract(contentData(this.win, { index, optimized: true, textOnly }));
     if (renderer !== this.renderer) throw Error('Analysis stopped');
-    return Components.utils.cloneInto(waive(result), globalThis);
+    const page = Components.utils.cloneInto(waive(result), globalThis);
+    if (page.lines) for (const line of page.lines) learnWords(this.words, line.text);
+    return page;
   }
   async read(index, background = false) {
     const renderer = this.start();
@@ -144,7 +179,9 @@ export class Analysis {
     const bounds = await this.geometry.bounds(index, page.lines, model, options);
     if (renderer !== this.renderer) throw Error('Analysis stopped');
     const resolved = resolveReadingBounds(bounds, index, profile.profiles, readingPageKind(page.lines, bounds));
-    const stable = constrainReadingFrame(bounds, resolved, getReadingMarginalia(page.lines, model, index), options.includeReferences);
+    const refs = getReadingMarginalia(page.lines, model, index);
+    const omitted = [...(options.includeReferences ? [] : refs), ...(options.includeMarginalia ? [] : sideNotes(page.lines, refs))];
+    const stable = constrainReadingFrame(bounds, resolved, omitted, false);
     this.cache.remember(cacheKey, stable);
     return stable;
   }
@@ -172,6 +209,7 @@ export class PDFView {
     this.app = waive(this.win.PDFViewerApplication);
     this.viewer = waive(this.app.pdfViewer);
     this.analysis = new Analysis(this.win, state.rootURI, state.reader._item);
+    this.analysis.words = state.words;
     this.bounds = new Map();
     this.busHandlers = [];
     this.saved = new Map();
@@ -186,11 +224,13 @@ export class PDFView {
     for (const name of ['pagerendered', 'rotationchanging', 'scrollmodechanged', 'spreadmodechanged']) {
       this.on(name, () => {
         this.notePagesDirty = true;
-        if (name === 'rotationchanging') this.rescale = true;
+        if (name !== 'pagerendered') this.rescale = true;
+        if (name === 'scrollmodechanged') this.gridOrigin = this.viewer.currentPageNumber - 1;
         this.schedule(name === 'rotationchanging');
       });
     }
     this.on('scalechanging', () => {
+      if (this.viewer.scrollMode === 2) this.gridOrigin ??= this.viewer.currentPageNumber - 1;
       if (!this.settingScale && this.state.options.mode !== 'off') {
         this.autoFit = ['page-width', 'auto'].includes(this.viewer.currentScaleValue);
         this.fitWanted ||= this.autoFit;
@@ -455,7 +495,29 @@ export class PDFView {
         }
         this.prepareAhead(current);
       }
+      if (this.gridOrigin != null) {
+        const page = this.viewer.getPageView(this.gridOrigin)?.div;
+        this.gridOrigin = null;
+        if (page && this.gridSize && this.viewer.scrollMode === 2) {
+          const container = this.viewer.container, paper = page.getBoundingClientRect();
+          const r = container.getBoundingClientRect();
+          const [top, , bottom] = this.saved.get(page)?.trims || [0,0,0];
+          const zoom = Number(page.style.zoom) || 1;
+          const y = paper.top + top * zoom - r.top;
+          const end = paper.bottom - bottom * zoom - r.top;
+          if (end - y <= container.clientHeight) {
+            if (y < 0) container.scrollTop += y - 3;
+            else if (end > container.clientHeight) container.scrollTop += end - container.clientHeight + 3;
+          }
+        }
+      }
       this.updateBookmarks(indexes);
+      const active = this.viewer.scrollMode === 2 ? this.viewer.getPageView(current)?.div : null;
+      if (active !== this.activePaper) {
+        this.activePaper?.removeAttribute('data-motero-current');
+        this.activePaper = active;
+        active?.setAttribute('data-motero-current', '');
+      }
       if (mode === 'automatic') {
         this.viewer.viewer.setAttribute('data-motero-analysis-worker', String(!!this.analysis.geometry?.worker));
         this.viewer.viewer.setAttribute('data-motero-profile', this.analysis.profile ? 'ready' : 'local');
@@ -475,6 +537,18 @@ export class PDFView {
     const host = this.viewer.viewer;
     if (!this.layout) this.layout = waive(this.analysis.content().installLayout());
     host.setAttribute('data-motero-cropping', '');
+    const wrapped = this.viewer.scrollMode === 2 && !this.viewer.spreadMode;
+    if (wrapped && (this.rescale || !this.gridSize || this.gridPreview !== this.preview)) {
+      this.gridPreview = this.preview;
+      this.gridSize = overviewSize(getReadingSamples(this.viewer.pagesCount).map(i => {
+        const page = this.viewer.getPageView(i);
+        const b = this.state.options.mode === 'manual' ? this.displayed(i, page)
+          : rotateReadingBounds(this.preview[i % 2], this.viewer.pagesRotation || 0);
+        return { width: page.viewport.width * (b[2]-b[0]), height: page.viewport.height * (b[3]-b[1]) };
+      }));
+      this.rescale = true;
+    }
+    if (!wrapped) this.gridSize = null;
     const indexes = new Set([...this.dirty, ...visible]);
     if (this.rescale) {
       for (const { index } of this.saved.values()) indexes.add(index);
@@ -487,26 +561,33 @@ export class PDFView {
       const page = waive(this.viewer.getPageView(index));
       if (!page?.div) continue;
       const { div, viewport } = page;
-      const b = this.displayed(index, page);
+      let b = this.displayed(index, page);
       const { width: w, height: h } = viewport;
+      const grid = this.gridSize && overviewFrame(b, w, h, this.gridSize,
+        this.state.options.mode === 'manual' ? 0 : Math.min(1, this.viewer.container.clientHeight / this.gridSize.height));
+      if (grid) b = grid.bounds;
       const trims = [b[1] * h, (1 - b[2]) * w, (1 - b[3]) * h, b[0] * w];
-      const signature = trims.join(' ');
+      const signature = [...trims, grid?.zoom, grid?.dx, grid?.dy].join(' ');
       let saved = this.saved.get(div);
       if (saved?.signature === signature) {
         saved.viewport = viewport;
         continue;
       }
       if (!saved) {
-        const keys = ['clip-path', 'margin-top', 'margin-right', 'margin-bottom', 'margin-left'];
+        const keys = ['zoom', '--motero-inset', 'clip-path', 'margin-top', 'margin-right', 'margin-bottom', 'margin-left'];
         const original = keys.map(key => [key, [div.style.getPropertyValue(key), div.style.getPropertyPriority(key)]]);
         saved = { index, original };
         this.saved.set(div, saved);
       }
       Object.assign(saved, { signature, viewport, trims });
-      div.setAttribute('data-motero-crop', signature);
+      div.setAttribute('data-motero-crop', trims.join(' '));
+      div.style.setProperty('--motero-inset', trims.map(n => n + 'px').join(' '));
+      if (grid) div.style.setProperty('zoom', String(grid.zoom));
+      else div.style.removeProperty('zoom');
       div.style.setProperty('clip-path', `inset(${trims.map(n => `${n}px`).join(' ')})`, 'important');
       ['top', 'right', 'bottom', 'left'].forEach((side, i) => {
-        div.style.setProperty(`margin-${side}`, `${-trims[i]}px`, 'important');
+        const extra = grid ? (i % 2 ? grid.dx : grid.dy) : 0;
+        div.style.setProperty(`margin-${side}`, `${extra-trims[i]}px`, 'important');
       });
       changed = true;
     }
@@ -546,15 +627,14 @@ export class PDFView {
         this.corners.set(div, corner);
       }
       const [top, right, bottom, left] = this.saved.get(div)?.trims || [0, 0, 0, 0];
-      const width = Math.max(1, Math.min(42, viewport.width - left - right - 8, (viewport.height - top - bottom) * .7));
-      const height = width / .7;
+      const { width, height, inset } = flagSize(viewport.scale, viewport.width - left - right, viewport.height - top - bottom);
       const marks = bookmarks.get(index) || [];
       const color = marks[0]?.color || '#000000';
       const disabled = !this.state.canEdit() || marks.some(a => a.readOnly || a.isExternal);
-      const key = [top, right, width, height, !!marks.length, color, disabled].join(' ');
+      const key = [top, right, inset, width, height, !!marks.length, color, disabled].join(' ');
       if (corner.dataset.state === key) continue;
       corner.dataset.state = key;
-      Object.assign(corner.style, { top: `${top}px`, right: `${right + 8}px`, width: `${width}px`, height: `${height}px` });
+      Object.assign(corner.style, { top: `${top}px`, right: `${right + inset}px`, width: `${width}px`, height: `${height}px` });
       const [marker, button] = corner.children;
       marker.style.display = marks.length ? '' : 'none';
       marker.style.color = color;
@@ -641,6 +721,7 @@ export class PDFView {
     this.closed = true; this.generation++; this.warmQueue = [];
     this.win.clearTimeout(this.timer);
     this.win.clearTimeout(this.warmTimer);
+    this.activePaper?.removeAttribute('data-motero-current');
     this.removeCopy?.();
     this.analysis.destroy(); this.resize.disconnect();
     this.clearCrops();

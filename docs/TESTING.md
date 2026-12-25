@@ -1,3 +1,14 @@
+# Verifikation für 0.9.0
+
+Isolierte Linux-Profile mit einer synthetischen 64-Seiten-PDF. Die nativen
+Tests prüfen unter anderem das Kopieren von „Met ho d e“, den RSVP-Start
+per Kontextmenü, Pins und das Löschen aller Pins, das Verkleinern der
+Lesezeichen und die aktuelle Seite in der umbrochenen Ansicht. Die
+Modultests prüfen die Tag-Häufigkeit, mehrere Sprachen, Dokumentwortschatz
+und die unabhängigen Optionen für Randnotizen und Randreferenzen.
+Echte historische Scans, benutzerdefinierte Dateien im Systemdialog,
+Windows und macOS sind nicht abgedeckt.
+
 # Verifikation für 0.8.0
 
 Zotero Desktop unter Linux x86_64, synthetische PDF mit 64 Seiten.

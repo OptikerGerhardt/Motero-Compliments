@@ -1,3 +1,4 @@
+import { syncSidebarPins } from './annotation-palette.mjs';
 import { SpeedReader } from './rsvp.mjs';
 import { openOutlineEditor } from './outline-ui.mjs';
 import { element, flagIcon, showEditor } from './ui.mjs';
@@ -9,6 +10,18 @@ import { removeLegacyBookmarkPrefix } from './vendor/motero/reader-bookmark.mjs'
 export class ReaderUI {
   constructor(state) {
     this.speed = new SpeedReader(state);
+    this.orderMenu = event => {
+      const items = [...event.target.querySelectorAll('menuitem')];
+      const byLabel = label => items.find(node => node.getAttribute('label') === label);
+      const command = byLabel(state.t('RSVP ab hier', 'RSVP from here'));
+      if (!command) return;
+      const aloud = byLabel(state.internal._getString('reader-read-aloud-from-here'));
+      if (!aloud) return;
+      const previous = command.previousElementSibling;
+      if (previous?.localName === 'menuseparator' && !command.nextElementSibling) previous.remove();
+      aloud.after(command);
+    };
+    state.reader._popupset?.addEventListener('popupshowing', this.orderMenu);
     this.state = state; this.doc = state.doc;
     this.style = element(this.doc, 'style', READER_CSS, { 'data-motero-style': '' });
     this.doc.head.append(this.style);
@@ -19,6 +32,7 @@ export class ReaderUI {
     // Zotero's selector event only supplies coordinates. Capture the target
     // before React builds the menu, including keyboard context-menu requests.
     this.captureTag = event => {
+      state.tagArea = !!event.target.closest?.('#selector .tags');
       state.sidebarTag = event.target.closest?.('#selector .tags button.tag')?.textContent;
     };
     this.doc.addEventListener('contextmenu', this.captureTag, true);
@@ -28,6 +42,7 @@ export class ReaderUI {
   sync() {
     if (this.state.closed) return;
     this.speed.sync();
+    syncSidebarPins(this.state);
     const outline = this.doc.getElementById('viewOutline');
     if (outline && !this.doc.getElementById('viewMoteroBookmarks')) this.attachSidebar(outline);
     if (this.search && !this.search.isConnected) this.doc.querySelector('.sidebar-toolbar .end')?.append(this.search);
@@ -184,14 +199,23 @@ export class ReaderUI {
   }
   syncControls() {
     for (const group of this.doc.querySelectorAll('[data-motero-choice]')) {
-      const value = String(this.state.options[group.getAttribute('data-motero-choice')]);
+      const key = group.getAttribute('data-motero-choice');
+      const value = String(this.state.options[key]);
+      const autoOnly = key === 'includeReferences' || key === 'includeMarginalia';
       for (const button of group.querySelectorAll('button')) {
+        if (autoOnly) {
+          button.disabled = this.state.options.mode !== 'automatic';
+          if (button.disabled) button.title = this.state.t('Nur bei automatischem Zuschnitt', 'Only for automatic cropping');
+          else button.title = button.getAttribute('aria-label');
+        }
         const active = button.getAttribute('data-value') === value;
         button.classList.toggle('active', active); button.setAttribute('aria-pressed', String(active));
       }
     }
   }
   destroy() {
+    syncSidebarPins(this.state, true);
+    this.state.reader._popupset?.removeEventListener('popupshowing', this.orderMenu);
     this.speed.destroy();
     this.setActive(false);
     this.doc.removeEventListener('contextmenu', this.captureTag, true);

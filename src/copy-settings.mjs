@@ -1,3 +1,4 @@
+import { mountDictionaries } from './dictionaries.mjs';
 import { colors } from './colors.mjs';
 import { copyPref, fields, outlineTemplate, formatAnnotation, readCopySettings, templateError } from './copy-format.mjs';
 
@@ -153,9 +154,9 @@ export function registerCopySettings(t) {
     // Zotero loads the Cite pane only when selected or searched.
     const observer = new win.MutationObserver(mount);
     function mount() {
+      mountDictionaries(doc, t);
       const section = doc.querySelector('#zotero-prefpane-cite #styles');
-      if (!section) return;
-      observer.disconnect();
+      if (!section || doc.getElementById('motero-copy-settings')) return;
       const row = doc.createXULElement('hbox');
       row.id = 'motero-copy-settings';
       const button = doc.createXULElement('button');

@@ -1,3 +1,4 @@
+import { dictionaryLookup, learnWords } from './dictionaries.mjs';
 // Adapted from the supplied RSVP Reader 1.0.2 (dark adaptive strong).
 import { element } from './ui.mjs';
 import { cleanWords, pageWords, ReadingModeText } from './reading-text.mjs';
@@ -73,16 +74,17 @@ export class SpeedReader {
   }
   sync() {
     const reader = this.state.internal;
+    if (!reader._primarySDTView && !reader._secondarySDTView) this.modeKnown = null;
     if (reader._primarySDTView || reader._secondarySDTView || this.mode.roots.size) {
       // Reading Mode builds its content in a separate iframe after mounting.
       for (const view of [reader._primarySDTView, reader._secondarySDTView]) {
         if (!view?.initializedPromise || this.pendingViews.has(view)) continue;
         this.pendingViews.add(view);
         Promise.resolve(view.initializedPromise).then(() => {
-          if (!this.state.closed) this.mode.sync(reader, pref('repair'));
+          if (!this.state.closed) this.mode.sync(reader, pref('repair'), this.modeKnown ||= dictionaryLookup(this.state.words));
         }).catch(error => Zotero.logError(error));
       }
-      this.mode.sync(reader, pref('repair'));
+      this.mode.sync(reader, pref('repair'), this.modeKnown ||= dictionaryLookup(this.state.words));
     }
     if (this.button?.isConnected) return;
     const appearance = this.doc.getElementById('appearance');
@@ -139,6 +141,7 @@ export class SpeedReader {
     this.center = pref('center');
     this.adaptive = pref('adaptive');
     this.repair = pref('repair');
+    this.known = this.repair && dictionaryLookup(this.state.words);
     this.crop = pref('crop');
     this.enableLayout();
     this.begin(selection);
@@ -209,12 +212,13 @@ export class SpeedReader {
         const nextRects = selection?.position?.nextPageRects;
         const data = waive(await pdf.getPageData(contentData(this.view.win, { pageIndex: index })));
         if (generation !== this.generation) return;
-        const { words, first, last } = pageWords(data.chars, waive(page.getViewport(contentData(this.view.win, { scale: 1 }))), bounds, rects, this.repair);
-        const selected = selection && cleanWords(selection.text, this.repair);
+        learnWords(this.state.words, Array.from(data.chars, c => c.u + (c.spaceAfter || c.lineBreakAfter || c.paragraphBreakAfter ? ' ' : '')).join(''));
+        const { words, first, last } = pageWords(data.chars, waive(page.getViewport(contentData(this.view.win, { scale: 1 }))), bounds, rects, this.repair, this.known);
+        const selected = selection && cleanWords(selection.text, this.repair, this.known);
         this.stop = -1;
         if (first >= 0) {
           words.splice(0, first);
-          if (!nextRects && (last > first || selection.continued)) this.stop = last - first;
+          if (!selection.fromHere && !nextRects && (last > first || selection.continued)) this.stop = last - first;
         }
         else if (selected?.length && !rects?.length) {
           const match = words.findIndex((_, i) => selected.every((w,j) => words[i+j] === w));
