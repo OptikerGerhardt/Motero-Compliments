@@ -12,6 +12,12 @@ export function icon(doc, name) {
     svg.append(node);
   };
   if (name === 'plus') path('M3 10H17M10 3V17');
+  else if (name === 'tag') path('M2.5 3.75q0-1.25 1.25-1.25h6L17.5 10.25q.75.75 0 1.5l-5.75 5.75q-.75.75-1.5 0L2.5 9.75ZM7.9 6.5a1.4 1.4 0 1 1-2.8 0 1.4 1.4 0 1 1 2.8 0Z');
+  else if (name === 'pin') path('m7 3 10 10M8 4l-3 6-2 1 6 6 1-2 6-3M6 14l-4 4');
+  else if (name === 'close') path('M4 4l12 12M4 16 16 4');
+  else if (name === 'collapse') path('M5 3l5 5 5-5M5 17l5-5 5 5');
+  else if (name === 'expand') path('M5 7l5-5 5 5M5 13l5 5 5-5');
+  else if (name === 'chevron') path('m7 4 6 6-6 6');
   else if (name === 'width' || name === 'height') path(WIDTH, 'currentColor', name === 'height' ? 'rotate(90 10 10)' : undefined);
   else if (name === 'automatic') {
     path('M2.625 7V2.625H7M13 2.625h4.375V7M17.375 13v4.375H13M7 17.375H2.625V13');

@@ -229,8 +229,118 @@ async function run() {
       await Zotero.Tags.setColor(attachment.libraryID, 'Color ' + i, color, i + 1);
     }
     const pinKey = 'extensions.moteroCompliments.pins.' + attachment.libraryID + '.' + attachment.key;
+    const tagsTab = doc.getElementById('viewMoteroTags');
+    const tagsPanel = doc.getElementById('moteroTagsView');
+    const annotationsTab = doc.getElementById('viewAnnotations');
+    const content = doc.getElementById('sidebarContent');
+    const dragPane = async (target, fraction) => {
+      const area = doc.getElementById('sidebarContent').getBoundingClientRect(), start = target.getBoundingClientRect();
+      const fire = (type,y) => target.dispatchEvent(new reader._iframeWindow.PointerEvent(type,
+        Components.utils.cloneInto({ bubbles: true, cancelable: true, clientX: start.left + 5, clientY: y, pointerId: 7 }, reader._iframeWindow)));
+      fire('pointerdown', start.top + 6);
+      fire('pointermove', area.top + fraction * area.height);
+      fire('pointerup', area.top + fraction * area.height);
+      await Zotero.Promise.delay(70);
+    };
+    annotationsTab.click();
+    await dragPane(tagsTab, .8);
+    ok(content.classList.contains('mt-dual') && tagsPanel.offsetHeight > 90 && doc.getElementById('annotationsView').offsetHeight > 90,
+      'Drag Tags under native annotations');
+    const tagByPath = name => [...tagsPanel.querySelectorAll('.mt-row')].find(row => row.getAttribute('data-path') === name);
+    await wait(() => tagByPath('Wille/Macht'), 'nested document tag', 2000);
+    const tagControls = tagsPanel.querySelectorAll('.mt-tools button');
+    tagControls[1].click();
+    ok(tagControls[1].textContent === '9–1', 'Frequency order');
+    tagControls[1].click();
+    tagControls[2].click();
+    ok(!tagByPath('Wille/Macht'), 'Collapse all tags');
+    tagControls[2].click();
+    const arrow = () => tagByPath('Wille').querySelector('.mt-arrow');
+    arrow().click();
+    ok(!tagByPath('Wille/Macht'), 'Collapse nested branch');
+    arrow().click();
+    tagByPath('Wille').querySelector('.mt-name').click();
+    ok(internal._state.filter.tags.includes('Wille/Macht') && internal._state.filter.tags.includes('Wille'),
+      'Parent filters exact tag and descendants');
+    tagsPanel.querySelector('.mt-reset').click();
+    const queryTags = tagsPanel.querySelector('input');
+    queryTags.focus();
+    queryTags.value = 'Wil';
+    queryTags.dispatchEvent(domEvent('input'));
+    const ghost = tagsPanel.querySelector('.motero-completion');
+    ok(ghost.lastChild.textContent === 'le' && ghost.getBoundingClientRect().width > 0, 'Gray inline tag suggestion');
+    queryTags.dispatchEvent(new reader._iframeWindow.KeyboardEvent('keydown', Components.utils.cloneInto({
+      bubbles:true, key:'Tab', cancelable:true
+    },reader._iframeWindow)));
+    ok(queryTags.value === 'Wille','Accept document completion with Tab');
+    queryTags.value = '';
+    queryTags.dispatchEvent(domEvent('input'));
+    internal.setSelectedAnnotations(Components.utils.cloneInto([sourceStyle.id], reader._iframeWindow),
+      false, new reader._iframeWindow.MouseEvent('click'));
+    queryTags.focus();
+    queryTags.value = 'Philosophie/Kant/Ethik';
+    queryTags.dispatchEvent(domEvent('input'));
+    const addTagButton = tagsPanel.querySelector('.mt-tools button');
+    ok(!addTagButton.disabled, 'New tag for selected annotation');
+    addTagButton.click();
+    await wait(() => tagByPath('Philosophie/Kant/Ethik'), 'Live tree after adding nested tag', 4000);
+    const taggedNoteItem = await wait(() => {
+      const current = Zotero.Items.getByLibraryAndKey(attachment.libraryID, sourceStyle.id);
+      return current?.getTags?.().some(tag => tag.tag === 'Philosophie/Kant/Ethik') && current;
+    }, 'Tag persisted by Zotero', 6000);
+    ok(true, 'Nested tag stored as ordinary Zotero annotation tag');
+    queryTags.value = 'Philosophie/K';
+    queryTags.dispatchEvent(domEvent('input'));
+    await Zotero.Promise.delay(150);
+    await captureReader('/branches.png');
+    queryTags.value = '';
+    queryTags.dispatchEvent(domEvent('input'));
+    reader._openTagsPopup(taggedNoteItem, 235, 280);
+    const tagBox = await wait(() => reader._popupset.querySelector('.tags-popup[state=open] tags-box') ||
+      [...reader._popupset.querySelectorAll('.tags-popup tags-box')].find(x => x.parentElement.state === 'open'), 'native tags box', 3000);
+    tagBox.newTag();
+    const nativeField = await wait(() => tagBox.querySelector('[isNew] editable-text input'), 'native tag input', 3000);
+    nativeField.focus();
+    nativeField.value = 'Plat';
+    nativeField.dispatchEvent(new reader._window.Event('input', { bubbles:true }));
+    await wait(() => tagBox.querySelector('.motero-completion')?.lastChild.textContent === 'on', 'native tag preview', 3000);
+    const nativeGhost = tagBox.querySelector('.motero-completion');
+    ok(nativeGhost.getBoundingClientRect().right >= nativeGhost.lastChild.getBoundingClientRect().right &&
+      nativeGhost.lastChild.getBoundingClientRect().width > 3, 'Native ghost fits inside the editor');
+    nativeField.dispatchEvent(new reader._window.KeyboardEvent('keydown', { bubbles:true, key:'ArrowRight', cancelable:true }));
+    ok(nativeField.value === 'Platon', 'Native Zotero editor accepts inline tag completion');
+    nativeField.value = '';
+    nativeField.dispatchEvent(new reader._window.Event('input', { bubbles:true }));
+    tagBox.parentElement.hidePopup();
+    internal._annotationManager.updateAnnotations(Components.utils.cloneInto([{ id: sourceStyle.id, tags: pinNames.map(name => ({ name })) }], reader._iframeWindow));
+    await wait(() => !tagByPath('Philosophie/Kant/Ethik'), 'tree updates after removing nested tag', 4000);
+    internal.setSelectedAnnotations(Components.utils.cloneInto([], reader._iframeWindow), false, new reader._iframeWindow.MouseEvent('click'));
+    const divider = content.querySelector('.mt-divider');
+    const oldHeight = tagsPanel.offsetHeight;
+    await dragPane(divider,.38);
+    ok(tagsPanel.offsetHeight > oldHeight, 'Dragging divider resizes both views');
+    await captureReader('/tags.png');
+    await dragPane(divider,.01);
+    ok(tagsPanel.offsetHeight > content.offsetHeight - 10 && !content.classList.contains('mt-dual'), 'Dragging divider to top maximizes Tags');
+    await dragPane(annotationsTab, .75);
+    ok(doc.getElementById('annotationsView').getAttribute('data-mt-pane') === 'bottom','Move original tab below Tags');
+    await dragPane(divider,.99);
+    for (const id of ['viewThumbnail','viewOutline','viewMoteroBookmarks']) {
+      await dragPane(doc.getElementById(id), .75);
+      ok(content.querySelector('[data-mt-pane=bottom]').offsetHeight > 90, 'Split with ' + id);
+      await dragPane(divider,.99);
+    }
+    tab.click();
+    await dragPane(doc.getElementById('viewOutline'), .76);
+    ok(content.querySelector('[data-mt-pane=bottom]').offsetHeight > 90, 'Bookmarks above outline');
+    annotationsTab.click();
+    await Zotero.Promise.delay(70);
+    ok(content.querySelector('[data-mt-pane=bottom]').offsetHeight > 90 &&
+      doc.getElementById('annotationsView').offsetHeight > 90, 'Two simultaneous native views');
+    await dragPane(divider,.99);
+    tagsTab.click();
     const pinAction = async (name, action) => {
-      const tag = await wait(() => [...doc.querySelectorAll('#selector .tags button.tag')].find(t => t.textContent === name), 'sidebar tag ' + name, 4000);
+      const tag = await wait(() => tagByPath(name)?.querySelector('.mt-name'), 'sidebar tag ' + name, 4000);
       tag.dispatchEvent(new reader._iframeWindow.MouseEvent('contextmenu', Components.utils.cloneInto({
         bubbles: true, cancelable: true, clientX: 55, clientY: 210, button: 2
       }, reader._iframeWindow)));
@@ -262,6 +372,7 @@ async function run() {
     const checkStrips = (container, selector) => {
       const tags = [...container.querySelectorAll('.motero-color-tag')];
       const colors = [...container.querySelectorAll(selector)];
+      ok(tags.every(b => b.querySelector('svg') && !b.textContent.includes('#')), 'Line tag symbols replace hash marks');
       const mid = el => el.getBoundingClientRect().left + el.getBoundingClientRect().width / 2;
       ok(tags.length === 9 && [0,-1].every(i => Math.abs(mid(tags.at(i)) - mid(colors.at(i))) < 1),
         'Nine quick tags line up with first and last swatches');
@@ -294,11 +405,13 @@ async function run() {
       'remove quick tag');
     ok(true, 'Quick tag toggling retains existing tags');
     internal.closeContextMenu();
-    ok(doc.querySelectorAll('#selector .motero-pinned').length === 8, 'Pins visible in sidebar');
+    tagsTab.click();
+    ok(tagsPanel.querySelectorAll('.mt-pin').length === 8, 'Pins visible in sidebar');
     await pinAction('Kant', 'Clear all pins');
-    await wait(() => !doc.querySelector('#selector .motero-pinned'), 'clear sidebar pins', 3000);
+    await wait(() => !tagsPanel.querySelector('.mt-pin'), 'clear sidebar pins', 3000);
     ok(!Zotero.Prefs.get(pinKey, true), 'Clear all removes only attachment pins');
     Zotero.Prefs.set(pinKey, JSON.stringify(pinNames.slice(0,8)), true);
+    annotationsTab.click();
     view._onOpenViewContextMenu(Components.utils.cloneInto({ x: 220, y: 120,
       position: { pageIndex: 0, rects: [[137,646,163,663]] }
     }, win));
@@ -573,11 +686,18 @@ async function run() {
     doc.getElementById('zoomAuto').click();
     ok(!viewer.getPageView(0).div.style.clipPath, 'Original remains uncropped during spread, rotation and native zoom');
     const oldCorner = corner(0);
+    doc.getElementById('viewAnnotations').click();
+    await dragPane(doc.getElementById('viewMoteroTags'),.7);
+    await dragPane(doc.querySelector('.mt-divider'),.62);
     await addon.disable();
     await wait(() => !doc.getElementById('viewMoteroBookmarks') && !corner(0), 'Original teardown removes overlay');
     ok(!oldCorner.isConnected, 'Original disable removes the reader-owned bookmark overlay');
     await addon.enable();
     await wait(() => doc.getElementById('viewMoteroBookmarks') && toggle(0), 'Original re-enable creates new overlay');
+    ok(doc.querySelector('#moteroTagsView[data-mt-pane=bottom]') &&
+      Math.abs(Number(doc.querySelector('.mt-divider').getAttribute('aria-valuenow'))-62) <= 1,
+      'Attachment split and divider position survive restart');
+    await dragPane(doc.querySelector('.mt-divider'),.99);
     toggle(0).click();
     await wait(() => !bookmarks().length, 'fresh Original bookmark can be toggled');
     toggle(0).click();
@@ -608,6 +728,7 @@ async function run() {
     await addon.disable();
     await wait(() => !doc.getElementById('viewMoteroBookmarks'), 'shutdown');
     ok(!viewer.getPageView(0).div.style.clipPath && !corner(0), 'Disable removes crop styles and page markers');
+    ok(!doc.querySelector('#viewMoteroTags,#moteroTagsView,.mt-divider,[data-mt-pane]'), 'Disable restores original tag selector and removes split controls');
     ok(!doc.querySelector('[data-motero-crop-settings]') && !doc.body.classList.contains('motero-bookmarks-open'), 'Disable restores native sidebar and Appearance');
     ok(!Object.hasOwn(renderedPage, '_pushNote'), 'Disable restores native note drawing');
     await addon.enable(); await wait(() => doc.getElementById('viewMoteroBookmarks'), 're-enable');
@@ -777,8 +898,8 @@ async function run() {
       'original Zotero annotation after reload', 6000);
     await wait(() => liveInternal._state.annotations.some(item => item.id === nativeNote.key),
       'Zotero note visible after reader reload', 6000);
-    ok(noteState(retained) === savedNote,
-      'The same Zotero note, text, color, position and tags remain in the open attachment');
+    if (noteState(retained) !== savedNote) throw Error('Reloaded fixture differs ' + savedNote + ' vs ' + noteState(retained));
+    ok(true, 'The same Zotero note, text, color, position and tags remain in the open attachment');
     const storage = Zotero.Sync.Storage.Local;
     await storage.checkForUpdatedFiles(outlined.libraryID, [outlined.id]);
     ok(outlined.attachmentSyncState === storage.SYNC_STATE_TO_UPLOAD,

@@ -17,6 +17,8 @@ Desktop-Plugin: `src/`; originale Motero-Logik: `src/vendor/motero/` (AGPLv3, `C
 
 Zuschnittmodus ist allein `options.mode`; Randreferenzen/Randnotizen unabhängig in `crop-policy.mjs`. Native UI: `split-toggle`, 20px-Sidebar, `search-box`; PDF-Fahne 17,5×25 PDF-Einheiten, Randabstand 16, mit Seitenskalierung. MIT-Fallback: `src/vendor/crop-to-margin/`, Lizenz erhalten. Private PDFs/Inhalte nie veröffentlichen.
 
+PDF-Seitenleiste in `sidebar.mjs`, Tag-Baum in `tag-tree.mjs` und `tag-panel.mjs`. Native Ansichten im React-Baum belassen. Nur für die Anzeige ein führendes # entfernen. Filter, Pins und gespeicherte Annotationen verwenden vollständige Originalnamen.
+
 ## Verbindlicher Motero-Upstream-Abgleich und Agentenübergaben
 
 - Bei allen Aufgaben die Regeln in `docs/AGENT_WORKFLOW.md` beachten; GitHub-Issues, PRs, CI und Commit-SHAs sind der gemeinsame verlässliche Arbeitsstand. Nicht auf fremde Chat-Zwischenstände verlassen.

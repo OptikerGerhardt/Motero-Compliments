@@ -92,3 +92,20 @@ be restored. Trimming is bounded and all text rectangles are retained. This is
 functional reuse of the detector, not a claim that the entire plugin was ported.
 The native fixture contains a synthetic edition reference to verify visible
 include/exclude changes independently of the private document's actual layout.
+
+## Hierarchische Tags im PDF-Reader
+
+[Ethereal Style](https://github.com/MuiseDestiny/zotero-style/blob/8c8e7a20ae4a3a8e3e14e22562b09a0bd1235910/src/modules/tags.ts)
+trennt Ebenen standardmäßig mit `/` und entfernt ein führendes `#` für
+die Darstellung. Die unabhängige Desktop-Implementierung beschränkt den
+Baum auf PDF-Anmerkungen. Sie verlangt kein Präfix und führt keine
+bibliotheksweiten Umbenennungen oder Löschungen aus. Der
+[Forumswunsch nach einer Tag-Suche je PDF](https://forums.zotero.org/discussion/132107/feature-request-reader-annotation-tag-search-box-bottom-left-corner)
+passt zur Trennung von Dokumentbaum und Bibliotheksvorschlägen.
+
+Motero main `74f513dc14a14a258208d94ee77cff3bd393c694` und Reader-Pin
+`1fb693098e4fc2137f219163561cbaebd6c3754e` speichern Tags über die
+Zotero-Namen. Der Abgleich mit der Seitenleiste in Beta 351
+(`b66de975f74f700b948c69c05caa5f5b3ceb7d8f`) ergab keine Änderung an
+dieser Schnittstelle. Der Desktop-Filter übergibt eine Liste exakter
+Namen an Zotero. Die Teilung nutzt die vorhandenen Ansichten im Reader.
