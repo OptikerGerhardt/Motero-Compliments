@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.10.0
+
+- Add a PDF Tags tab with expandable slash paths, branch filters and distinct annotation counts. Sort siblings alphabetically or by frequency.
+- Preserve original Zotero tag names, including optional leading hashes. Keep attachment pins and colored shortcuts above the tree and use line icons in the palette.
+- Suggest library tags inline while editing annotation tags or searching the tree. Accept with Tab or Right Arrow and add paths to selected annotations.
+- Drag any reader tab below another, resize the split or maximize either pane. Remember active splits per attachment.
+
 ## 0.9.0
 
 - Fill eight document tag slots with pins first and frequently used tags next. Keep pins above ordinary tags in the filter, clear all pins per PDF and toggle both tag groups independently.

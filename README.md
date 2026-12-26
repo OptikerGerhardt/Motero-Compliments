@@ -13,6 +13,38 @@ Das Manifest erlaubt Zotero 7–11. Der tatsächliche Desktop-Teststand steht in
 [docs/TESTING.md](docs/TESTING.md); andere Plattformen/Versionen sind dadurch
 nicht automatisch verifiziert.
 
+## Tags und geteilte Seitenleiste im PDF-Reader
+
+Der Tab mit dem Etikett zeigt die Tags der **Anmerkungen dieser PDF**.
+Ziehe einen der fünf Tabs in die untere Hälfte der Seitenleiste oder wähle
+per Rechtsklick **Unten öffnen**. Auch Alt-Klick öffnet unten. Oben bleibt
+der bisherige Tab. Ziehst du den aktiven Tab nach unten, öffnet sich oben
+die Anmerkungs- oder Tagliste. Die beiden Bereiche scrollen unabhängig.
+
+- Ziehe die Trennlinie zum Anpassen. Ganz oben bleibt nur der untere,
+  ganz unten nur der obere Bereich. Ein Klick auf den Titel unten maximiert
+  ihn ebenfalls. Ein Doppelklick auf die Linie teilt die Höhe gleichmäßig.
+  Eine aktive Teilung wird lokal pro PDF gespeichert.
+- Wähle eine Anmerkung aus, gib im Tag-Tab etwa `Philosophie/Kant/Moral`
+  ein und klicke **+** oder drücke **Strg+Enter**. In macOS funktioniert
+  auch **⌘+Enter**. Der Tag wird als normaler Zotero-Tag gespeichert.
+- Im Suchfeld und in Zoteros Tag-Eingabe für Anmerkungen zeigt grauer
+  Text eine mögliche Ergänzung aus dieser Bibliothek. Mit **Tab** oder
+  **→** übernimmst du den Vorschlag. Bei einem Untertag wird der ganze
+  Pfad übernommen. Ein vorangestelltes `#` ist optional. Der Baum blendet
+  es aus und erhält die Originalnamen in Zotero.
+- Ein Klick auf einen Zweig filtert auch seine Untertags. **Strg** oder
+  **⌘** kombiniert mehrere Filter. **×** neben dem aktiven Filter löscht
+  die Tag-Auswahl. Die Farb- und Autorenfilter bleiben erhalten.
+- Die Pfeile öffnen oder schließen einzelne Zweige oder den ganzen Baum.
+  **A–Z** wechselt zur Häufigkeit und **9–1** zurück. Die Zahl am Zweig
+  zählt jede passende Anmerkung einmal. Die Suche zeigt auch Treffer in
+  eingeklappten Zweigen.
+- Per Rechtsklick auf gespeicherte Tags lassen sich bis zu acht Pfade
+  anheften. Farbige Tags und Pins stehen in eigener Reihenfolge über dem
+  Baum. Ein angehefteter Untertag bleibt zusätzlich im Zweig erreichbar.
+  Reine Zwischenebenen ohne eigenen Tag dienen als Filter.
+
 ## Schnelllesen mit RSVP
 
 **RSVP** steht oben neben **Aa**. Ein Rechtsklick im PDF-Text öffnet das Menü mit **RSVP ab hier**. Ohne Auswahl beginnt der
@@ -112,11 +144,11 @@ Strg+C-Vorlagen. Bei einer eigenen Vorlage heißt der Menübefehl **Überschrift
   deren unveränderte native Schaltflächen wechseln.
 
 - **Quick-Tags** stehen unter den Annotationsfarben. Zuerst kommen die farbigen
-  Tags der Bibliothek in Zotero-Reihenfolge als **#** mit Namen beim Darüberfahren.
-  Rechtsklick auf einen normalen Tag im Filter unten in der Anmerkungsleiste
+  Tags der Bibliothek in Zotero-Reihenfolge als Etiketten mit Namen beim Darüberfahren.
+  Rechtsklick auf einen normalen Tag im Tag-Tab
   und **Anheften** fügt ihn nur für dieses PDF hinzu. **Lösen** gibt den Platz
   wieder frei. **Alle Pins lösen** setzt die Auswahl für diese PDF zurück.
-  Angeheftete Tags stehen im Filter unter den farbigen Tags in Pin-Reihenfolge.
+  Angeheftete Tags stehen im Tag-Tab unter den farbigen Tags in Pin-Reihenfolge.
   Die Palette füllt freie Plätze mit den häufigsten übrigen Tags der PDF auf.
   Unter **Einstellungen → RSVP → Quick Tags** sind beide Gruppen einzeln
   abschaltbar. Die acht Dokument-Tags erscheinen

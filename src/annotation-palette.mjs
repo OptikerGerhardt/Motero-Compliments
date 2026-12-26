@@ -1,3 +1,4 @@
+import { displayName } from './tag-tree.mjs';
 import { contentData, waive } from './bridge.mjs';
 import { isReaderBookmark } from './core.mjs';
 import { icon } from './icons.mjs';
@@ -29,6 +30,7 @@ export function documentTags({ colors, pins }, annotations) {
 }
 
 export function syncSidebarPins(state, cleanup = false) {
+  if (!cleanup && state.doc.getElementById('viewMoteroTags')) return;
   const buttons = state.doc.querySelectorAll('#selector .tags button.tag');
   if (!buttons.length) return;
   const pins = cleanup ? [] : getTags(state.reader._item).pins;
@@ -40,7 +42,7 @@ export function syncSidebarPins(state, cleanup = false) {
   }
 }
 
-function getTags(item) {
+export function getTags(item) {
   let pins;
   try { pins = JSON.parse(Zotero.Prefs.get(pinKey(item), true) || '[]'); }
   catch { pins = []; }
@@ -63,19 +65,21 @@ function pinCommand(state, name) {
       else if (!latest.includes(name) && latest.length < PIN_LIMIT) latest.push(name);
       Zotero.Prefs.set(pinKey(item), JSON.stringify(latest), true);
       if (state.doc) syncSidebarPins(state);
+      state.ui?.sidebar?.refresh();
     }
   };
 }
 
-export function appendPin(state, append) {
-  const command = pinCommand(state, state.sidebarTag);
+export function appendPin(state, append, name = state.sidebarTag, area = state.tagArea) {
+  const command = pinCommand(state, name);
   if (command) append(command);
-  if (state.tagArea && getTags(state.reader._item).pins.length) append({
+  if (area && getTags(state.reader._item).pins.length) append({
     label: state.t('Alle Pins lösen', 'Clear all pins'),
     onCommand() {
       if (state.closed) return;
       Zotero.Prefs.clear(pinKey(state.reader._item), true);
       syncSidebarPins(state);
+      state.ui?.sidebar?.refresh();
     }
   });
 }
@@ -100,9 +104,10 @@ function tagRow(state, current, update) {
   if (!colors.length && !pins.length) return null;
   const row = element(doc, 'div', undefined, { class: 'motero-quick-tags', 'data-tabstop': '1' });
   function tagButton(name, color) {
-    const button = element(doc, 'button', color ? '#' : name, { type: 'button', title: name, 'aria-label': name, 'aria-pressed': String(current().every(item => has(item, name))) });
+    const button = element(doc, 'button', color ? undefined : displayName(name), { type: 'button', title: name, 'aria-label': name, 'aria-pressed': String(current().every(item => has(item, name))) });
     if (color) {
       button.className = 'motero-color-tag';
+      button.append(icon(doc, 'tag'));
       button.style.setProperty('--tag-color', color);
     }
     button.addEventListener('pointerdown', event => event.preventDefault());

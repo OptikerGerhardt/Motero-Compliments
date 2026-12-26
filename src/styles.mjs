@@ -1,4 +1,5 @@
-export const READER_CSS = `
+import { SIDEBAR_CSS } from "./sidebar-style.mjs";
+export const READER_CSS = SIDEBAR_CSS + `
 .toolbar .motero-rsvp,.motero-rsvp.toolbar-button{width:auto;padding-inline:5px;font:inherit;font-weight:600;font-size:11px;display:inline-flex;align-items:center;justify-content:center;line-height:1;padding-block:1px 0}
 #selector .tags .tag.color{order:-9}
 #selector .tags .tag.motero-pinned:before{content:'';flex:none;width:12px;height:12px;margin-inline-end:4px;background:currentColor;opacity:.65;mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='black' stroke-width='1.4' stroke-linejoin='round' stroke-linecap='round'%3E%3Cpath d='m9 1 6 6-2 1-3 3-1 3-7-7 3-1 3-3zM5.5 10.5 1 15'/%3E%3C/svg%3E") center/contain no-repeat}

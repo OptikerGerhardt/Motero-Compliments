@@ -1,3 +1,4 @@
+import { Sidebar } from './sidebar.mjs';
 import { syncSidebarPins } from './annotation-palette.mjs';
 import { SpeedReader } from './rsvp.mjs';
 import { openOutlineEditor } from './outline-ui.mjs';
@@ -25,10 +26,7 @@ export class ReaderUI {
     this.state = state; this.doc = state.doc;
     this.style = element(this.doc, 'style', READER_CSS, { 'data-motero-style': '' });
     this.doc.head.append(this.style);
-    this.nativeClick = event => {
-      const button = event.target.closest?.('.sidebar-toolbar [role=tab]');
-      if (button && button.id !== 'viewMoteroBookmarks') this.setActive(false);
-    };
+    this.sidebar = new Sidebar(this);
     // Zotero's selector event only supplies coordinates. Capture the target
     // before React builds the menu, including keyboard context-menu requests.
     this.captureTag = event => {
@@ -36,7 +34,6 @@ export class ReaderUI {
       state.sidebarTag = event.target.closest?.('#selector .tags button.tag')?.textContent;
     };
     this.doc.addEventListener('contextmenu', this.captureTag, true);
-    this.doc.addEventListener('click', this.nativeClick, true);
     this.sync();
   }
   sync() {
@@ -60,6 +57,7 @@ export class ReaderUI {
       this.outlineTool.addEventListener('click', () => openOutlineEditor(this.state));
       end.prepend(this.outlineTool);
     }
+    this.sidebar.sync();
     const popup = this.doc.querySelector('.appearance-popup');
     if (popup && !popup.querySelector('[data-motero-crop-settings]')) {
       const reference = popup.querySelector('.group .option > label') || popup;
@@ -85,7 +83,7 @@ export class ReaderUI {
   }
   openBookmarks() {
     this.state.internal.toggleSidebar(true);
-    this.sync(); this.setActive(true);
+    this.sync(); this.sidebar.show('bookmarks');
   }
   openAppearance() {
     if (!this.doc.querySelector('.appearance-popup')) this.doc.getElementById('appearance')?.click();
@@ -98,7 +96,6 @@ export class ReaderUI {
       'aria-controls': 'moteroBookmarksView', 'aria-selected': 'false',
       title: t('Lesezeichen', 'Bookmarks'), 'aria-label': t('Lesezeichen', 'Bookmarks') });
     tab.append(flagIcon(doc, true));
-    tab.addEventListener('click', () => this.setActive(true));
     outline.after(tab);
     const panel = element(doc, 'div', undefined, { id: 'moteroBookmarksView', role: 'tabpanel',
       'aria-labelledby': tab.id, 'data-motero-owned': '' });
@@ -219,7 +216,7 @@ export class ReaderUI {
     this.speed.destroy();
     this.setActive(false);
     this.doc.removeEventListener('contextmenu', this.captureTag, true);
-    this.doc.removeEventListener('click', this.nativeClick, true);
+    this.sidebar.destroy();
     this.doc.getElementById('viewMoteroBookmarks')?.remove();
     this.doc.getElementById('moteroBookmarksView')?.remove();
     this.search?.remove();

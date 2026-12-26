@@ -1,3 +1,18 @@
+# Verifikation für 0.10.0
+
+Linux x86_64 mit isolierten Zotero-Profilen und einer synthetischen
+64-Seiten-PDF. Die Tests simulieren Pointer- und Tastaturereignisse im
+echten Reader. Sie prüfen die fünf Tab-Positionen, zwei parallele native
+Ansichten, den verschiebbaren Trenner, das Maximieren und den Plugin-Neustart.
+
+Die Tag-Tests prüfen die Reihenfolge der Pins, das Umschalten der Sortierung,
+Zweigfilter, das Ein- und Ausklappen, die Vorschau und Annahme mit Tab im
+Suchfeld sowie mit Pfeil rechts in Zoteros Tag-Editor. Ein neuer Untertag
+muss als vollständiger Pfad am ausgewählten Zotero-Eintrag ankommen.
+Weitere Tests betreffen Altbestände mit führendem `#`, eindeutige Zählung
+und die Trennung ähnlich benannter Pfade. Kein Test mit persönlicher
+Bibliothek, realer Maus, macOS, Windows oder Android-Synchronisierung.
+
 # Verifikation für 0.9.0
 
 Isolierte Linux-Profile mit einer synthetischen 64-Seiten-PDF. Die nativen

@@ -170,7 +170,7 @@ export class ReaderState {
     if (deletions.length) manager.deleteAnnotations(contentData(win, deletions));
   }
   changedAnnotations() {
-    this.updateButtons(); this.ui?.renderBookmarks();
+    this.updateButtons(); this.ui?.renderBookmarks(); this.ui?.sidebar.refresh();
     for (const view of this.views.values()) view.schedule();
   }
   error(error) {
