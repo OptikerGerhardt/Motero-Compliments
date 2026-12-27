@@ -232,10 +232,22 @@ export class PDFView {
       const div=e.target.closest?.('.page');
       const number=Number(div?.getAttribute('data-page-number'));
       if(!number || this.state.internal._state.selectedAnnotationIDs?.length)return;
-      e.stopPropagation();e.preventDefault();
-      this.viewer.currentScaleValue=this.readScale || 'page-width';
-      this.gridOrigin=number-1;
-      this.win.requestAnimationFrame(()=>{if(!this.closed)this.viewer.scrollPageIntoView(contentData(this.win,{pageNumber:number}));});
+      e.stopPropagation();
+      e.preventDefault();
+      // Finish dispatching the page gesture before PDF.js recycles its canvases.
+      const sourceScale = this.viewer.currentScale;
+      const request = this.jumpTarget = { number };
+      const valid = () => !this.closed && request === this.jumpTarget && this.viewer.scrollMode === 2;
+      this.win.requestAnimationFrame(() => {
+        if (!valid() || this.viewer.currentScale !== sourceScale || !div.isConnected) return;
+        this.viewer.currentScaleValue = this.readScale || 'page-width';
+        this.gridOrigin = number - 1;
+        const reading = this.viewer.currentScale;
+        this.win.requestAnimationFrame(() => {
+          if (!valid() || this.viewer.currentScale !== reading) return;
+          this.viewer.scrollPageIntoView(contentData(this.win, { pageNumber: number }));
+        });
+      });
     };
     this.viewer.container.addEventListener('click',this.jump,true);
     this.analysis = new Analysis(this.win, state.rootURI, state.reader._item);
