@@ -25,12 +25,14 @@ export class Sidebar {
     this.completions = new TagCompletions(this.state);
     this.tags = new TagPanel(this.state, this.completions);
     this.top = this.state.internal._state.sidebarView || 'annotations';
+    this.lower=[];
     this.ratio = .55;
     try {
       const layout = JSON.parse(Zotero.Prefs.get(this.pref, true) || 'null');
       if (layout && Object.hasOwn(ids, layout.top) && Object.hasOwn(ids, layout.bottom) && layout.top !== layout.bottom) {
         this.top = layout.top;
         this.bottom = layout.bottom;
+        this.lower = [...new Set([...(Array.isArray(layout.lower)?layout.lower:[]),this.bottom])].filter(n=>Object.hasOwn(ids,n)&&n!==this.top);
         if (Number.isFinite(layout.ratio)) this.ratio = clamp(layout.ratio);
       }
     }
@@ -41,8 +43,23 @@ export class Sidebar {
     this.divider = element(doc, 'div', undefined, { class: 'mt-divider', role: 'separator', tabindex: 0,
       'aria-orientation': 'horizontal', 'aria-label': t('Seitenleiste teilen','Resize sidebar panes'), 'aria-valuemin': 0, 'aria-valuemax': 100 });
     this.bar = element(doc, 'div', undefined, { class: 'mt-lower' });
-    this.title = tool(doc, t('Maximieren','Maximize'), null, () => this.single(this.bottom));
-    this.bar.append(this.title, tool(doc, t('Unteren Bereich schließen','Close lower pane'), 'close', () => this.single(this.top)));
+    this.title = element(doc,'div',undefined,{class:'mt-switches',role:'tablist'});
+    this.title.addEventListener('keydown', event => {
+      if (!['ArrowLeft','ArrowRight','Home','End'].includes(event.key)) return;
+      const i = this.lower.indexOf(this.key(event.target));
+      if (i < 0) return;
+      event.stopPropagation();
+      event.preventDefault();
+      const last = this.lower.length - 1;
+      const next = event.key === 'Home' ? 0 : event.key === 'End' ? last :
+        (i + (event.key === 'ArrowLeft' ? -1 : 1) + last + 1) % (last + 1);
+      this.bottom = this.lower[next];
+      this.apply();
+      this.save();
+      this.title.children[next].focus();
+    });
+    const max = tool(doc,t('Maximieren','Maximize'),'expand',()=>this.single(this.bottom));
+    this.bar.append(this.title,max, tool(doc, t('Unteren Bereich schließen','Close lower pane'), 'close', () => this.single(this.top)));
     this.divider.addEventListener('keydown', e => {
       if (!['Home','End','ArrowUp','ArrowDown'].includes(e.key)) return;
       e.stopPropagation(); e.preventDefault();
@@ -57,7 +74,10 @@ export class Sidebar {
         if (!name) return;
         e.preventDefault(); e.stopPropagation();
         const commands = [];
-        if (name !== this.bottom) commands.push({
+        if (this.lower.includes(name)) commands.push({
+          label: t('Nach oben verschieben','Move above'), onCommand: () => { if (!this.state.closed) this.show(name); }
+        });
+        else commands.push({
           label: t('Unten öffnen','Open below'), onCommand: () => { if (!this.state.closed) this.show(name,true); }
         });
         if (this.bottom) commands.push({
@@ -73,6 +93,7 @@ export class Sidebar {
   }
   key(target) {
     const button = target.closest?.('.sidebar-toolbar [role=tab]');
+    if(target.closest?.('[data-mt-tab]'))return target.closest('[data-mt-tab]').getAttribute('data-mt-tab');
     return button && Object.keys(ids).find(name => ids[name] === button.id);
   }
   click(e) {
@@ -82,24 +103,39 @@ export class Sidebar {
     }
     const name = this.key(e.target);
     if (!name) return;
+    if(this.lower.includes(name)){
+      e.preventDefault(); e.stopImmediatePropagation();
+      this.bottom=name; this.apply();this.save();return;
+    }
     const below = e.altKey || e.ctrlKey || e.metaKey;
     if (below) { e.preventDefault(); e.stopImmediatePropagation(); }
     this.show(name, below);
   }
   show(name, below = false) {
-    Object.assign(this, placement(this.top, this.bottom, name, below));
+    if (below) {
+      if(!this.lower.includes(name))this.lower.push(name);
+      this.bottom=name;
+      if(name===this.top) {
+        this.top=['annotations','tags','outline','thumbnails','bookmarks'].find(n=>!this.lower.includes(n)&&this.allowed(n));
+        if(!this.top) return this.single(name);
+      }
+    } else {
+      this.lower=this.lower.filter(n=>n!==name);
+      if(!this.lower.includes(this.bottom))this.bottom=this.lower[0];
+      this.top=name;
+    }
     this.apply();
     this.save();
   }
   single(name) {
     this.top = name;
-    this.bottom = null;
+    this.lower=[]; this.bottom = null;
     this.apply();
     this.save();
   }
   save() {
     if (this.bottom) Zotero.Prefs.set(this.pref, JSON.stringify({
-      top: this.top, bottom: this.bottom, ratio: this.ratio
+      top: this.top, bottom: this.bottom, lower:this.lower, ratio: this.ratio
     }), true);
     else if (Zotero.Prefs.get(this.pref, true)) Zotero.Prefs.clear(this.pref, true);
   }
@@ -114,7 +150,7 @@ export class Sidebar {
     const lower = this.title.contains(e.target);
     const resize = this.divider.contains(e.target);
     if (!key && !lower && !resize) return;
-    this.drag = { key: lower ? this.bottom : key, lower, resize, ratio: this.ratio,
+    this.drag = { key: key || this.bottom, lower, resize, ratio: this.ratio,
       pointer: e.pointerId, y: e.clientY, target: e.target.closest('button') || this.divider };
     if (resize) e.preventDefault();
   }
@@ -149,7 +185,7 @@ export class Sidebar {
     }
     else if (d.resize) this.save();
     else if (d.drop === 'below') this.show(d.key, true);
-    else if (d.drop === 'above') this.single(d.key);
+    else if (d.drop === 'above') this.show(d.key);
   }
   cancel() {
     if (this.drag?.resize) this.resize(this.drag.ratio);
@@ -161,6 +197,7 @@ export class Sidebar {
     this.completions.fresh = false;
     if (this.visible('tags')) this.tags.refresh();
   }
+  allowed(name) {return name!=='bookmarks'||this.state.bookmarksEnabled;}
   visible(name) { return this.top === name || this.bottom === name; }
   sync() {
     const content = this.doc.getElementById('sidebarContent');
@@ -172,6 +209,16 @@ export class Sidebar {
       content.append(this.tags.panel, this.divider, this.bar);
       this.tags.mount();
       this.apply();
+    }
+    if(this.enabled!==this.state.bookmarksEnabled) {
+      this.enabled=this.state.bookmarksEnabled;
+      if(!this.enabled) {
+        this.lower=this.lower.filter(n=>this.allowed(n));
+        if(!this.allowed(this.bottom))this.bottom=this.lower[0];
+        if(!this.allowed(this.top))this.top=Object.keys(ids).find(n=>this.allowed(n)&&!this.lower.includes(n));
+        if(!this.top)this.single('annotations');
+        else this.apply();
+      }
     }
     const current = this.state.internal._state.sidebarView;
     if (current !== this.lastNative && native(current)) {
@@ -202,14 +249,14 @@ export class Sidebar {
   highlight() {
     for (const [name,id] of Object.entries(ids)) {
       const tab = this.doc.getElementById(id);
-      tab?.classList.toggle('mt-secondary', name === this.bottom);
+      tab?.classList.toggle('mt-secondary', this.lower.includes(name)||!this.allowed(name));
       tab?.setAttribute('aria-selected', String(this.top === name));
     }
   }
   apply() {
     if (!this.content || this.state.closed) return;
     const { internal } = this.state;
-    const target = native(this.top) ? this.top : native(this.bottom) ? this.bottom : null;
+    const target = native(this.top) ? this.top : native(this.bottom) ? this.bottom : 'thumbnails';
     if (target && internal._state.sidebarView !== target) internal.setSidebarView(target);
     this.lastNative = internal._state.sidebarView;
     this.ui.setActive(this.top === 'bookmarks');
@@ -226,9 +273,16 @@ export class Sidebar {
     }
     if (this.bottom) {
       this.resize(this.ratio);
-      const source = this.doc.getElementById(ids[this.bottom]);
-      const glyph = source?.querySelector('svg');
-      this.title.replaceChildren(...(glyph ? [glyph.cloneNode(true)] : []), source?.title || this.bottom);
+      this.title.replaceChildren(...this.lower.map(name=>{
+        const source=this.doc.getElementById(ids[name]);
+        const tab=tool(this.doc,source.title || source.getAttribute('aria-label') || name,null,()=>{});
+        tab.setAttribute('role','tab');
+        tab.setAttribute('data-mt-tab',name);
+        tab.setAttribute('aria-selected',String(name===this.bottom));
+        const icon=source.querySelector('svg');
+        if(icon)tab.append(icon.cloneNode(true));
+        return tab;
+      }));
       if (this.bottom === 'bookmarks') this.ui.renderBookmarks();
     }
     if (this.visible('tags')) this.tags.sync();

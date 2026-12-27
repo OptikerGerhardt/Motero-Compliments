@@ -51,7 +51,7 @@ test('autocomplete prioritizes a full path and accepts the original legacy spell
   assert.equal(completion('Mor', names).name,'Morgen');
   assert.equal(completion('Macht', names).name,'Wille/Macht');
   assert.equal(completion('willE/M', names).suffix,'acht');
-  assert.equal(completion('Moral', names),undefined);
+  assert.equal(completion('Moral', names).name,'#Kant/Moral');
   assert.equal(completion('Wille/', names).suffix,'Macht');
   assert.equal(completion('', names),undefined);
 });

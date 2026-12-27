@@ -80,7 +80,8 @@ export class TagPanel {
       }
     });
     this.list.addEventListener('contextmenu', e => this.context(e, []));
-    this.panel.append(bar, this.clear, this.list);
+    this.strip = element(doc,'div',undefined,{class:'mt-colors'});
+    this.panel.append(bar,this.strip,this.clear,this.list);
     this.dirty = true;
   }
   mount() {
@@ -148,7 +149,10 @@ export class TagPanel {
       const marker = shortcut === 'pin' ? icon(doc, 'pin') : element(doc, 'span', undefined, { class: 'mt-dot' });
       if (shortcut !== 'pin') marker.style.backgroundColor = shortcut;
       row.classList.add(shortcut === 'pin' ? 'mt-pin' : 'mt-color');
-      row.append(marker);
+      if (shortcut==='pin') {
+        const unpin=tool(doc,t('Lösen','Unpin'),null,()=>appendPin(this.state,cmd=>cmd.onCommand(),node.path,false));
+        unpin.className='mt-unpin'; unpin.append(marker); row.append(unpin);
+      } else row.append(marker);
     }
     else if (node.children.length) {
       const arrow = tool(doc, (expanded ? t('Einklappen', 'Collapse') : t('Ausklappen', 'Expand')) + ' · ' + node.label, 'chevron', () => {
@@ -211,10 +215,19 @@ export class TagPanel {
     const query = this.input.value.trim();
     this.addButton.disabled = !query || !this.state.canEdit() || !tagChanges(this.selected(), query).some(c => c.tags.some(tag => tag.name === query));
     const nodes = [];
+    const strip=doc.createDocumentFragment();
+    for(const [name,info] of colors) {
+      const tag=tool(doc,name,'tag',e=>this.filter(toggleFilter(this.current,[name],e.ctrlKey||e.metaKey)));
+      tag.style.color=info.color;
+      tag.setAttribute('aria-pressed',String(this.current.includes(name)));
+      tag.disabled=!counts.has(name) && !this.current.includes(name);
+      strip.append(tag);
+    }
+    this.strip.replaceChildren(strip);
     const featured = new Map([...colors.map(([name,c]) => [name, c.color]), ...pins.map(name => [name,'pin'])]);
     if (!query) {
       for (const [name, marker] of featured) {
-        if (marker !== 'pin' && !counts.has(name)) continue;
+        if (marker !== 'pin') continue;
         nodes.push(this.row({ path: name, label: displayName(name), names: [name], exact: [name], count: counts.get(name) || 0 }, 0, false, marker));
       }
     }

@@ -68,20 +68,23 @@ export function toggleFilter(current, group, additive) {
 
 // Completing a leaf may reveal its parents on acceptance. Never infer a
 // different stored spelling when an exact name already exists.
-export function completion(text, names) {
-  if (!text.trim()) return;
+export function completions(text, names) {
+  if (!text.trim()) return [];
   const query = text.toLocaleLowerCase();
-  let best;
+  const matches = [];
   for (const name of names) {
-    if (text === name) return;
+    if (text === name) continue;
     const full = text.startsWith('#') ? name : displayName(name);
-    const leaf = full.slice(full.lastIndexOf('/') + 1);
+    const leaf = full.slice(full.lastIndexOf('/') + 1).trimStart();
     const direct = full.toLocaleLowerCase().startsWith(query);
     const match = direct ? full : leaf;
     if (!direct && !leaf.toLocaleLowerCase().startsWith(query)) continue;
     const suffix = match.slice(text.length);
     const rank = (direct ? 0 : 2) + (name.startsWith('#') ? 1 : 0);
-    if (!best || rank < best.rank) best = { name, suffix, rank };
+    matches.push({name,suffix,rank,direct});
   }
-  return best;
+  return matches.sort((a,b)=>a.rank-b.rank);
+}
+export function completion(text,names) {
+  return completions(text,names)[0];
 }

@@ -1,10 +1,37 @@
 export const SIDEBAR_CSS = `
-/* Keep the three original React views mounted and independently scrollable. */
+.mt-folios .mt-folio-list{overflow:auto;max-height:40vh}
+.mt-folios .mt-folio-list>div{display:grid;grid-template-columns:1fr 1fr 1fr;line-height:24px;border-bottom:var(--material-panedivider)}
+.mt-folios input{width:62px}
+#moteroTagsView .mt-unpin{width:18px;height:20px;color:var(--fill-secondary)}
+.mt-colors{display:flex;padding-inline:8px;gap:2px;justify-content:space-between}
+.mt-colors button{height:24px;flex:1}
+.mt-colors button[aria-pressed=true]{background:var(--fill-quaternary)!important}
+.mt-colors button:disabled{opacity:.55}
+#annotationsView .selector{order:-1;border-top:none!important;border-bottom:var(--material-panedivider);flex:none}
+.mt-lower .mt-switches{display:flex;gap:2px;min-width:0}
+.mt-lower .mt-switches button[aria-selected=true]{background:var(--fill-quaternary)}
+.mt-lower .mt-switches button{cursor:grab;height:23px}
+.mt-lower .mt-switches svg{width:18px;height:18px}
+
+.annotation-popup:has([data-mt-edit]){width:min(292px,94vw)!important;max-height:88vh;overflow:auto}
+.annotation-popup .preview[data-mt-edit]{display:flex;flex-direction:column;padding:7px;gap:4px}
+.annotation-popup [data-mt-edit]>header{display:none}
+.annotation-popup [data-mt-edit]>.motero-quick-tags{display:contents}
+.annotation-popup [data-mt-edit] .comment{order:2;max-height:min(336px,45vh)!important;overflow:auto}
+.annotation-popup [data-mt-edit] .comment .content{max-height:min(336px,45vh)!important;overflow:auto}
+.annotation-popup [data-mt-edit] .tags{order:3}
+.annotation-popup [data-mt-edit] .motero-actions-row{order:4;flex:none}
+.mt-swatches{display:flex;order:-3}
+.mt-swatches button{flex:1;display:grid;place-items:center;height:28px;border-radius:4px}
+.mt-swatches button:hover,.mt-swatches button[aria-pressed=true]{background:var(--fill-quinary)}
+.mt-swatches button:before{content:'';width:15px;height:15px;background:var(--swatch);border-radius:2px}
+.outline-view .item[data-mt-label]:after{content:attr(data-mt-label);margin-inline-start:auto;padding-inline:5px;color:var(--fill-secondary);font-variant-numeric:tabular-nums}
+ /* Keep the three original React views mounted and independently scrollable. */
 #viewMoteroTags { position:relative }
 #viewMoteroTags.mt-filtered:after { content:'';position:absolute;right:2px;top:3px;width:5px;height:5px;border-radius:50%;background:var(--accent-blue) }
 #sidebarContainer .sidebar-toolbar .start .toolbar-button { width:26px;padding:0;touch-action:none }
 #sidebarContainer .sidebar-toolbar .start { gap:1px }
-#sidebarContainer .sidebar-toolbar .start button.mt-secondary { box-shadow:inset 0 -2px var(--accent-blue) }
+#sidebarContainer .sidebar-toolbar .start button.mt-secondary { display:none!important }
 #sidebarContainer .sidebar-toolbar .start button[aria-selected=false].active:not(:hover) { background:transparent }
 #sidebarContainer .sidebar-toolbar .start button[aria-selected=true] { background:var(--fill-quaternary) }
 .mt-tags-open .sidebar-toolbar .end, .mt-tags-open #sidebarContent>.viewWrapper,
@@ -38,7 +65,7 @@ body:has(#viewMoteroTags) #selector:not(:has(.colors,.authors)) { display:none }
 #moteroTagsView { height:100%;flex-direction:column;user-select:none;color:var(--fill-primary);min-width:0 }
 #moteroTagsView .mt-tools { display:flex;align-items:center;padding:4px 7px;gap:2px }
 #moteroTagsView .mt-tools>button { flex:none;width:24px;height:24px;font-size:11px }
-#moteroTagsView .mt-tools>button:nth-child(3) { width:30px;font-weight:600 }
+#moteroTagsView .mt-tools>button:nth-child(3) { width:30px;font-weight:400;color:var(--fill-secondary) }
 #moteroTagsView .mt-tools button:disabled { opacity:.38 }
 #moteroTagsView svg { width:16px;height:16px;flex:none }
 .mt-field { min-width:0;flex:1;position:relative }
