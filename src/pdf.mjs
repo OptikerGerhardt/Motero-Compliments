@@ -178,9 +178,18 @@ export class Analysis {
     for (const text of profile.model.repeated) model.repeated.add(text);
     const bounds = await this.geometry.bounds(index, page.lines, model, options);
     if (renderer !== this.renderer) throw Error('Analysis stopped');
-    const resolved = resolveReadingBounds(bounds, index, profile.profiles, readingPageKind(page.lines, bounds));
+    const resolved = [...resolveReadingBounds(bounds, index, profile.profiles, readingPageKind(page.lines, bounds))];
     const refs = getReadingMarginalia(page.lines, model, index);
     const omitted = [...(options.includeReferences ? [] : refs), ...(options.includeMarginalia ? [] : sideNotes(page.lines, refs))];
+    const standard=profile.profiles.profiles[index%2];
+    if(standard && bounds && !['scan','columns'].includes(readingPageKind(page.lines,bounds))) {
+      for(const axis of [0,1]) {
+        if(resolved[axis+2]-resolved[axis] < .86*(standard[axis+2]-standard[axis])) {
+          resolved[axis]=Math.min(resolved[axis],standard[axis]);
+          resolved[axis+2]=Math.max(resolved[axis+2],standard[axis+2]);
+        }
+      }
+    }
     const stable = constrainReadingFrame(bounds, resolved, omitted, false);
     this.cache.remember(cacheKey, stable);
     return stable;
@@ -208,6 +217,27 @@ export class PDFView {
     this.win = waive(view._iframeWindow);
     this.app = waive(this.win.PDFViewerApplication);
     this.viewer = waive(this.app.pdfViewer);
+    this.labels = new Map();
+    if (view === waive(state.internal._primaryView)) {
+      this.loadPrintedLabels().catch(error => { if (!this.closed) Zotero.logError(error); });
+    }
+    const pref='extensions.moteroCompliments.scrollMode';
+    const mode=Zotero.Prefs.get(pref,true);
+    if(!this.viewer.spreadMode && this.viewer.pagesCount<=10000)
+      this.view.setScrollMode?.(Number.isInteger(mode)?mode:2);
+    this.jump=e=>{
+      if(!this.overview || e.button!==0 || e.defaultPrevented || e.ctrlKey || e.shiftKey || e.metaKey ||
+        e.target.closest?.('button,a,.motero-page-corner,.annotationLayer,.annotationEditorLayer') ||
+        !this.win.getSelection()?.isCollapsed || state.internal._state.tool?.type!=='pointer')return;
+      const div=e.target.closest?.('.page');
+      const number=Number(div?.getAttribute('data-page-number'));
+      if(!number || this.state.internal._state.selectedAnnotationIDs?.length)return;
+      e.stopPropagation();e.preventDefault();
+      this.viewer.currentScaleValue=this.readScale || 'page-width';
+      this.gridOrigin=number-1;
+      this.win.requestAnimationFrame(()=>{if(!this.closed)this.viewer.scrollPageIntoView(contentData(this.win,{pageNumber:number}));});
+    };
+    this.viewer.container.addEventListener('click',this.jump,true);
     this.analysis = new Analysis(this.win, state.rootURI, state.reader._item);
     this.analysis.words = state.words;
     this.bounds = new Map();
@@ -225,7 +255,10 @@ export class PDFView {
       this.on(name, () => {
         this.notePagesDirty = true;
         if (name !== 'pagerendered') this.rescale = true;
-        if (name === 'scrollmodechanged') this.gridOrigin = this.viewer.currentPageNumber - 1;
+        if (name === 'scrollmodechanged') {
+          this.gridOrigin = this.viewer.currentPageNumber - 1;
+          if (!this.viewer.spreadMode) Zotero.Prefs.set(pref,this.viewer.scrollMode,true);
+        }
         this.schedule(name === 'rotationchanging');
       });
     }
@@ -241,7 +274,7 @@ export class PDFView {
     this.on('pagechanging', () => { this.notePagesDirty = true; this.schedule(); state.updateButtons(); });
     this.scroll = () => {
       this.lastScroll = this.win.performance.now();
-      if (this.state.options.mode !== 'off') this.schedule();
+      if (this.state.options.mode !== 'off' || this.overview) this.schedule();
     };
     this.viewer.container.addEventListener('scroll', this.scroll);
     this.resize = new this.win.ResizeObserver(signal(this.win, () => this.schedule(true)));
@@ -251,6 +284,29 @@ export class PDFView {
     this.removeCopy = listenForCopy(state, this.win);
     this.previousScale = this.viewer.currentScaleValue;
     this.schedule(true);
+  }
+  async loadPrintedLabels() {
+    // Desktop 10 can infer a different sequence from the first 25 pages.
+    // Wait for that pass before comparing against the actual PDF number tree.
+    const pdf = waive(this.app.pdfDocument);
+    const labels = await pdf.getPageLabels?.();
+    if (!Array.isArray(labels) || labels.length !== pdf.numPages) return;
+    await this.view._pageLabelsPromise;
+    if (this.closed || this.view._destroyed || waive(this.app.pdfDocument) !== pdf) return;
+    this.printedLabels = Array.from(labels);
+    this.syncPrintedLabels();
+  }
+  syncPrintedLabels() {
+    const {view,state,printedLabels} = this;
+    if (!printedLabels || this.closed || view._destroyed || view !== waive(state.internal._primaryView)) return;
+    if (this.checkedLabels === view._pageLabels) return;
+    this.checkedLabels = view._pageLabels;
+    if (typeof view._onSetPageLabels !== 'function' ||
+        printedLabels.every((label,i) => label === view._pageLabels?.[i])) return;
+    view._onSetPageLabels(contentData(state.reader._iframeWindow,printedLabels));
+    this.checkedLabels = view._pageLabels;
+    view._updateViewStats?.();
+    this.schedule();
   }
   on(name, fn) {
     const handler = signal(this.win, fn);
@@ -512,7 +568,13 @@ export class PDFView {
         }
       }
       this.updateBookmarks(indexes);
-      const active = this.viewer.scrollMode === 2 ? this.viewer.getPageView(current)?.div : null;
+      const paper=this.viewer.scrollMode===2 && this.viewer.getPageView(current);
+      const fullWidth=paper?.viewport?.width || Infinity;
+      this.overview=this.viewer.scrollMode===2 && !this.viewer.spreadMode &&
+        (this.viewer.currentScale<.6 || (this.gridSize?.width || fullWidth)*2+16<=this.viewer.container.clientWidth);
+      if(!this.overview && this.viewer.currentScale>=.6) this.readScale=this.viewer.currentScaleValue;
+      this.numberPages?.(indexes);
+      const active = this.overview ? paper?.div : null;
       if (active !== this.activePaper) {
         this.activePaper?.removeAttribute('data-motero-current');
         this.activePaper = active;
@@ -563,7 +625,7 @@ export class PDFView {
       const { div, viewport } = page;
       let b = this.displayed(index, page);
       const { width: w, height: h } = viewport;
-      const grid = this.gridSize && overviewFrame(b, w, h, this.gridSize,
+      const grid = this.gridSize && (this.viewer.currentScale<.6 || this.gridSize.width*2+16<=this.viewer.container.clientWidth) && overviewFrame(b, w, h, this.gridSize,
         this.state.options.mode === 'manual' ? 0 : Math.min(1, this.viewer.container.clientHeight / this.gridSize.height));
       if (grid) b = grid.bounds;
       const trims = [b[1] * h, (1 - b[2]) * w, (1 - b[3]) * h, b[0] * w];
@@ -593,7 +655,37 @@ export class PDFView {
     }
     return changed;
   }
+  numberPages(visible) {
+    if(!this.labels)return;
+    const show=new Set(this.overview?visible:[]);
+    for(const [index,badge] of this.labels) if(!show.has(index)||!badge.isConnected){
+      badge.remove();this.labels.delete(index);
+    }
+    if(!show.size)return;
+    const container = this.viewer.container;
+    const frame = container.getBoundingClientRect();
+    for(const index of show){
+      const div=this.viewer.getPageView(index)?.div;
+      if(!div)continue;
+      let badge=this.labels.get(index);
+      if(!badge){
+        badge=this.win.document.createElement('span');
+        badge.className='mt-folio';container.append(badge);this.labels.set(index,badge);
+      }
+      const [,right,bottom,left]=this.saved.get(div)?.trims || [0,0,0,0];
+      const rect=div.getBoundingClientRect(), zoom=Number(div.style.zoom)||1;
+      const center=(rect.left+rect.right+(left-right)*zoom)/2;
+      badge.style.top=Math.round(rect.bottom-bottom*zoom-frame.top+container.scrollTop)+'px';
+      badge.style.left=Math.round(center-frame.left+container.scrollLeft)+'px';
+      const text=this.view._pageLabels?.[index] || String(index+1);
+      if(badge.textContent!==text)badge.textContent=text;
+    }
+  }
   updateBookmarks(visible) {
+    if(this.state.bookmarksEnabled===false){
+      for(const node of this.corners.values())node.remove();
+      this.corners.clear();this.hideNativeBookmarkNotes(new Map());return;
+    }
     const bookmarks = new Map();
     for (const mark of this.state.annotations()) {
       if (!isReaderBookmark(mark)) continue;
@@ -695,6 +787,7 @@ export class PDFView {
         height: page.viewport.height * (bounds[3] - bounds[1]) / this.viewer.currentScale };
     });
     const size = spreadSize(samples);
+    if(this.viewer.spreadMode && this.viewer.scrollMode!==2) size.width*=2;
     // Fitting can toggle a scrollbar, which itself fires ResizeObserver.
     // Keep the larger gutter until the *outer* reader size changes.
     const outer = [c.offsetWidth, c.offsetHeight].join(':');
@@ -726,6 +819,8 @@ export class PDFView {
     this.analysis.destroy(); this.resize.disconnect();
     this.clearCrops();
     this.viewer.container.removeEventListener('scroll', this.scroll);
+    this.viewer.container.removeEventListener('click',this.jump,true);
+    for(const badge of this.labels?.values()||[])badge.remove();
     this.win.removeEventListener('unload', this.unload);
     for (const [name, fn] of this.busHandlers) this.app.eventBus.off(name, fn);
     for (const corner of this.corners.values()) corner.remove();

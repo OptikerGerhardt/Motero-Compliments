@@ -104,7 +104,8 @@ export const READER_CSS = SIDEBAR_CSS + `
 `;
 
 export const PDF_CSS = `
-.pdfViewer .page[data-motero-current]::before{content:'';position:absolute;inset:var(--motero-inset,0);box-shadow:inset 0 0 0 2px var(--accent-blue,#3685df);pointer-events:none;z-index:19}
+#viewerContainer>.mt-folio{position:absolute;transform:translateX(-50%);pointer-events:none;user-select:none;z-index:20;color:CanvasText;background:Canvas;border-radius:3px;font:11px/13px system-ui;padding:0 4px;max-width:70px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pdfViewer .page[data-motero-current]::before{content:'';position:absolute;inset:var(--motero-inset,0);box-shadow:inset 0 0 0 1px color-mix(in srgb, CanvasText 42%, transparent);pointer-events:none;z-index:19}
 .motero-page-corner{position:absolute;z-index:20;pointer-events:none;display:grid;place-items:start end;color:var(--primary-color,#000)}
 .motero-bookmark-marker{width:100%;height:100%;opacity:.65;pointer-events:none}
 .motero-bookmark-marker[hidden]{display:none}

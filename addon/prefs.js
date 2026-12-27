@@ -10,3 +10,7 @@ pref("extensions.moteroCompliments.dict.en", true);
 pref("extensions.moteroCompliments.dict.fr", true);
 pref("extensions.moteroCompliments.dict.document", true);
 pref("extensions.moteroCompliments.dict.copy", true);
+
+pref("extensions.moteroCompliments.enableRSVP", true);
+pref("extensions.moteroCompliments.enableBookmarks", true);
+pref("extensions.moteroCompliments.bookmarkDate", "local");

@@ -103,8 +103,19 @@ export function installLayout() {
     const original = originalVisible.call(viewer);
     if (!active()) return original;
     const c = viewer.container, frame = c.getBoundingClientRect(), views = [], ids = new Set();
-    for (const entry of original.views) {
-      const page = entry.view, rect = page.div.getBoundingClientRect();
+    // PDF.js estimates visibility from the original box. A cropped, scaled
+    // last column can land inside the viewport despite that estimate.
+    let pages = original.views.map(entry => entry.view);
+    if (viewer.scrollMode === 2 && pages.length) {
+      const first = Math.min(...pages.map(page=>page.id))-1;
+      const last = Math.max(...pages.map(page=>page.id))-1;
+      const extra = Math.min(64, Math.max(2,pages.length));
+      const start = Math.max(0, first-extra);
+      const end = Math.min(viewer.pagesCount-1, last+extra);
+      pages = Array.from({length:end-start+1},(_,i)=>viewer.getPageView(start+i));
+    }
+    for (const page of pages) {
+      const rect = page.div.getBoundingClientRect();
       const [top, right, bottom, left] = trims(page.div);
       const width = rect.width - left - right, height = rect.height - top - bottom;
       const x = rect.left - frame.left + c.scrollLeft, y = rect.top - frame.top + c.scrollTop;
