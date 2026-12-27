@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.11.0
+
+- Store printed page labels in the original PDF with an editable preview, Roman and decimal sections, restarts, unlabeled pages and optional text-layer detection. Keep existing destinations and annotation labels.
+- Group multiple reader tabs above and below the divider. Move annotation filters to the top, show colored tag icons in a row and unpin by clicking a pin. Complete nested paths from a leaf with Shift+Enter.
+- Add a library tag tree with branch filters, rename preview, conflict checks and local pin migration.
+- Extend the native annotation popup with color, tags and actions. Defer the context palette until its position is known.
+- Use Wrapped by default with a reading-scale return on page click, individual page numbers and a subtle current-page outline. Stabilize small automatic crops and account for spreads in fit calculations.
+- Group settings under Motero Compliments, add RSVP and bookmark switches, restore distinct flag previews and support additional timestamp formats.
+
 ## 0.10.0
 
 - Add a PDF Tags tab with expandable slash paths, branch filters and distinct annotation counts. Sort siblings alphabetically or by frequency.

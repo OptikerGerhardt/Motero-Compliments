@@ -1,3 +1,42 @@
+# Verifikation für 0.11.0
+
+Getestet mit der synthetischen 64-Seiten-PDF unter Linux x86_64 in
+isolierten Profilen von Zotero 10.0.10 und 11.0. Die Tests verwenden
+simulierte Eingaben im nativen Reader und vergleichen gespeicherte Daten.
+
+- Bibliotheksbaum mit virtuellem Elternknoten, Filter, Umbenennung samt
+  lokaler Pin-Reihenfolge und Übernahme von `Ethik` als vollständigem Pfad.
+- Zwei Tabs unten, Wiederherstellen der Teilung, Linksklick-Palette samt
+  Kommentar, neun unterschiedliche Farbvorschauen und Plugin-Schalter.
+- Manuelle und automatische Rahmen, Breitenanpassung an die breitere
+  Seite eines Paares, Reset nach Größenwechsel, gedrehte Seiten, Fahnen,
+  Seitenzahlen und Sprung aus Wrapped. In der Rasteransicht korrigiert
+  der Desktop-Adapter die Sichtbarkeit der letzten Spalte.
+- Texterkennung starten, I bis IV und 1 bis 2 als zwei Abschnitte schreiben,
+  PDF erneut einlesen und mit PDF.js die gespeicherten Labels prüfen.
+  Die Gliederung und die Zotero-Notiz samt Schlüssel, Position, Farbe,
+  Kommentar und Tags müssen erhalten bleiben. Externe Dateiänderungen
+  und Schreibschutz bleiben Abbruchgründe.
+- Modultests für widersprüchliche Nummernfolgen, Jahreszahlen, wörtliche
+  Labels, Namenskonflikte, Zeitstempel und den Schutz eigener Notizen.
+
+Motero 1.2.0-354 wurde mit Android-main
+`8b7c05ddda692e35a6b7401ae0c63d49bdfef2a2`, Reader-Branch
+`1fb693098e4fc2137f219163561cbaebd6c3754e` und Reader-Pin
+`5837998cb32e50ef9a3389c14310b4901eed5840` abgeglichen.
+Die Funktion `getReadingFit` entspricht dem Pin. Bei 1024 × 768 px
+nutzbarem Reader und einem Referenzrahmen von 800 × 1000 px ergeben sich
+nach Abzug von je 12 px pro Rand 1,25 für Breite und 0,744 für Höhe und
+ganze Seite. Im Desktop-Reader liefert die breitere typische gerade oder
+ungerade Seite die Referenz. Die Übersicht und Navigation verwenden
+Zoteros PDF.js und dessen Scrollcontainer. Der Abgleich betrifft diese
+Funktionen und den Bookmark-Vertrag, keine vollständige Android-Abnahme.
+
+Nicht verifiziert sind macOS, Windows, echte Gerätesynchronisierung oder
+die Erkennungsqualität an privaten Scans. Das sporadische Ausgrauen unter
+Highlights (#57) und eine beim Löschen eines Highlights neu erzeugte
+Haftnotiz (#59) waren mit der Testdatei nicht reproduzierbar.
+
 # Verifikation für 0.10.0
 
 Linux x86_64 mit isolierten Zotero-Profilen und einer synthetischen
