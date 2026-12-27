@@ -1,3 +1,4 @@
+import { editLabels } from './label-editor.mjs';
 import { colors } from './colors.mjs';
 import { contentData, waive } from './bridge.mjs';
 import { element } from './ui.mjs';
@@ -60,10 +61,31 @@ export function openOutlineEditor(state) {
     return box;
   };
   const manual = group(t('Manueller Eintrag', 'Manual entry'));
+  const labelsButton=button(manual,t('Seitenzahlen…','Page labels…'),()=>{
+    if (!source || entries.length || reading || saving) {
+      status.textContent=t('Zuerst Änderungen speichern und Schreibzugriff prüfen.', 'Save pending edits first and check write access.'); return;
+    }
+    editLabels(state,view,source,dialog).catch(e=>{status.textContent=String(e);});
+  });
   const heading = input(manual, t('Titel', 'Title'), { type: 'text', maxlength: '240', name: 'outline-title' });
   const page = input(manual, t('PDF-Seite', 'PDF page'), { type: 'number', min: '1', max: String(pages), value: String(view.viewer.currentPageNumber) });
+  const printed = input(manual,t('Buchseite','Book page'),{type:'text',size:'6',name:'book-page'});
+  const bookLabel = () => view.view._pageLabels?.[Number(page.value)-1] ?? page.value;
+  const syncPrinted = () => { printed.value = bookLabel(); printed.setCustomValidity(''); };
+  syncPrinted();
+  page.addEventListener('input',syncPrinted);
+  printed.addEventListener('input',()=>{
+    const label=printed.value.trim();
+    const matches=[];
+    for (let i=0;i<pages;i++) if ((view.view._pageLabels?.[i] ?? String(i+1)) === label) matches.push(i+1);
+    page.value = matches.length===1 ? matches[0] : '';
+    printed.setCustomValidity(matches.length===1 ? '' : matches.length
+      ? t('PDF-Seite wählen: ', 'Choose PDF page: ')+matches.join(', ')
+      : t('Unbekannte Buchseite','Unknown book page'));
+  });
   const depth = input(manual, t('Ebene', 'Level'), { type: 'number', min: '1', max: '6', value: '1' });
   button(manual, t('Hinzufügen', 'Add entry'), () => {
+    if (!printed.reportValidity()) return;
     const entry = { title: heading.value, pageIndex: Number(page.value) - 1, level: Number(depth.value) };
     if (!validOutlineEntry(entry, pages)) {
       status.textContent = t('Titel, Seite und Ebene prüfen.', 'Check the title, page and level.');
@@ -182,6 +204,7 @@ export function openOutlineEditor(state) {
   }
 
   function syncControls() {
+    labelsButton.disabled = saving || reading || !!entries.length || !source || !canWriteOutline(state);
     save.disabled = saving || reading || !entries.length || !source || !canWriteOutline(state);
     copy.disabled = saving || reading || !entries.length;
     scan.disabled = saving || reading;
@@ -205,7 +228,7 @@ export function openOutlineEditor(state) {
         entry.level = Number(level.value);
         item.style.marginInlineStart = ((entry.level - 1) * 12) + 'px';
       });
-      button(item, t('Seite ', 'Page ') + (entry.pageIndex + 1), () => {
+      button(item, t('Seite ', 'Page ') + (view.view._pageLabels?.[entry.pageIndex] || entry.pageIndex + 1), () => {
         view.viewer.scrollPageIntoView(contentData(view.win, { pageNumber: entry.pageIndex + 1,
           ...(entry.x == null && entry.y == null ? {} : { destArray: [null, { name: 'XYZ' }, entry.x, entry.y, null] }) }));
       });
