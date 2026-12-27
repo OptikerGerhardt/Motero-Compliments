@@ -1,4 +1,5 @@
 import { PDFArray, PDFDict, PDFDocument, PDFHexString, PDFName, PDFNumber, PDFRef } from 'pdf-lib';
+import { numberRanges } from './page-labels.mjs';
 import { outlineTree } from './outline.mjs';
 
 const name = PDFName.of;
@@ -97,6 +98,17 @@ export async function appendOutline(bytes, entries, { inPlace = false, pageCount
   const pages = pdf.getPages();
   if (inPlace && pages.length !== pageCount) throw Error('The PDF page count changed. Reopen the outline editor.');
   const context = pdf.context;
+  if (edit?.pageLabels) {
+    const labels = edit.pageLabels;
+    if (labels.length !== pages.length || !labels.every(s => typeof s === 'string')) throw Error('Invalid page labels');
+    const nums = context.obj([]);
+    for (const {index,style,start,text} of numberRanges(labels)) {
+      nums.push(PDFNumber.of(index));
+      nums.push(context.obj(style ? { S:name(style), St:start } : { P:PDFHexString.fromText(text) }));
+    }
+    pdf.catalog.set(name('PageLabels'),context.register(context.obj({ Nums:nums })));
+    return pdf.save({ updateFieldAppearances:false });
+  }
   let rootRef = pdf.catalog.get(name('Outlines'));
   let root;
   if (!rootRef) {

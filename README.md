@@ -13,25 +13,37 @@ Das Manifest erlaubt Zotero 7–11. Der tatsächliche Desktop-Teststand steht in
 [docs/TESTING.md](docs/TESTING.md); andere Plattformen/Versionen sind dadurch
 nicht automatisch verifiziert.
 
+## Tags in der Bibliothek
+
+Mit **Tag-Baum** über der Tagliste öffnest du die hierarchische Ansicht.
+**Liste** kehrt zu Zoteros Tagliste zurück. Ein Klick auf einen Zweig
+filtert die Einträge der ausgewählten Sammlung einschließlich der Untertags.
+Per Rechtsklick oder **F2** benennst du einen Zweig um. Prüfe vor dem Bestätigen
+alle betroffenen Pfade. Das Umbenennen betrifft die **gesamte gewählte
+Bibliothek** und aktualisiert die dortigen PDF-Pins in diesem Profil.
+Bestehende Zielzweige werden nicht zusammengeführt.
+
 ## Tags und geteilte Seitenleiste im PDF-Reader
 
 Der Tab mit dem Etikett zeigt die Tags der **Anmerkungen dieser PDF**.
 Ziehe einen der fünf Tabs in die untere Hälfte der Seitenleiste oder wähle
 per Rechtsklick **Unten öffnen**. Auch Alt-Klick öffnet unten. Oben bleibt
 der bisherige Tab. Ziehst du den aktiven Tab nach unten, öffnet sich oben
-die Anmerkungs- oder Tagliste. Die beiden Bereiche scrollen unabhängig.
+eine andere Ansicht. Du kannst unten mehrere Tabs ablegen und zwischen
+ihnen umschalten. Ziehe einen Tab wieder nach oben oder wähle per Rechtsklick
+**Nach oben verschieben**. Beide Bereiche scrollen unabhängig.
 
 - Ziehe die Trennlinie zum Anpassen. Ganz oben bleibt nur der untere,
-  ganz unten nur der obere Bereich. Ein Klick auf den Titel unten maximiert
-  ihn ebenfalls. Ein Doppelklick auf die Linie teilt die Höhe gleichmäßig.
+  ganz unten nur der obere Bereich. Mit **Maximieren** in der unteren Leiste füllt der aktive Tab die Sidebar. Ein Doppelklick auf die Linie teilt die Höhe gleichmäßig.
   Eine aktive Teilung wird lokal pro PDF gespeichert.
 - Wähle eine Anmerkung aus, gib im Tag-Tab etwa `Philosophie/Kant/Moral`
   ein und klicke **+** oder drücke **Strg+Enter**. In macOS funktioniert
   auch **⌘+Enter**. Der Tag wird als normaler Zotero-Tag gespeichert.
 - Im Suchfeld und in Zoteros Tag-Eingabe für Anmerkungen zeigt grauer
-  Text eine mögliche Ergänzung aus dieser Bibliothek. Mit **Tab** oder
-  **→** übernimmst du den Vorschlag. Bei einem Untertag wird der ganze
-  Pfad übernommen. Ein vorangestelltes `#` ist optional. Der Baum blendet
+  Text eine mögliche Ergänzung aus dieser Bibliothek. Mit **Tab**,
+  **→** oder **Umschalt+Enter** übernimmst du den Vorschlag.
+  Bei mehreren Treffern wechselt **↓** den Vorschlag. So genügt auch
+  `Erhabene`, um `Gefühl/Erhabene` zu finden. Ein vorangestelltes `#` ist optional. Der Baum blendet
   es aus und erhält die Originalnamen in Zotero.
 - Ein Klick auf einen Zweig filtert auch seine Untertags. **Strg** oder
   **⌘** kombiniert mehrere Filter. **×** neben dem aktiven Filter löscht
@@ -42,7 +54,7 @@ die Anmerkungs- oder Tagliste. Die beiden Bereiche scrollen unabhängig.
   eingeklappten Zweigen.
 - Per Rechtsklick auf gespeicherte Tags lassen sich bis zu acht Pfade
   anheften. Farbige Tags und Pins stehen in eigener Reihenfolge über dem
-  Baum. Ein angehefteter Untertag bleibt zusätzlich im Zweig erreichbar.
+  Baum. Ein Klick auf die Pinnadel löst den Pin. Ein angehefteter Untertag bleibt zusätzlich im Zweig erreichbar.
   Reine Zwischenebenen ohne eigenen Tag dienen als Filter.
 
 ## Schnelllesen mit RSVP
@@ -57,7 +69,7 @@ Ecke vergrößern. **← / →** wechseln die Leseposition, **↑ / ↓** änder
 Grundtempo zwischen 150 und 900 Wörtern pro Minute. **P** wechselt zur
 aktuellen PDF-Seite, **Esc** schließt den Reader.
 
-Unter **Einstellungen → RSVP** lassen sich Wortpaare, längere Anzeige langer
+Unter **Einstellungen → Motero Compliments** lassen sich Wortpaare, längere Anzeige langer
 Wörter, Zentrierung, Zuschnitt und OCR-Korrektur einstellen. Standardmäßig
 steht das ganze Wort mittig. Ohne diese Option bleibt im Einzelwortmodus der
 orange Fokusbuchstabe an derselben Stelle.
@@ -68,7 +80,7 @@ bleiben erhalten. Die OCR-Korrektur verbindet z. B. „W o r t“ und „Zei|che
 Im PDF-Lesemodus von Zotero 11 bleiben die Zeichenpositionen durch unsichtbare
 Verbindungszeichen erhalten. Das PDF wird nicht umgeschrieben.
 
-Unter **Einstellungen → RSVP** kannst du Deutsch, Englisch, Französisch
+Unter **Einstellungen → Motero Compliments** kannst du Deutsch, Englisch, Französisch
 und den Wortschatz der aktuellen PDF einzeln aktivieren. So kann der Reader
 „Met ho d e“ als „Methode“ erkennen. Die Erkennung nutzt Wörter aus dem
 lokalen Zotero-Volltextcache und den verarbeiteten Seiten. Die Korrektur
@@ -76,7 +88,15 @@ beim Kopieren lässt sich separat abschalten. Eigene UTF-8-Wortlisten
 (.txt oder .dic, ein Eintrag pro Zeile, ohne Auswertung von Beugungsregeln)
 bleiben am ausgewählten Pfad. Entfernen löst die Verknüpfung.
 
-In der umbrochenen Ansicht markiert eine Kontur die aktuelle Seite.
+## Übersicht und Lesezeichen
+
+Die umbrochene Ansicht ist die Voreinstellung. **Aa → Scrollen** speichert
+eine andere Wahl. In der Übersicht steht die Seitenzahl unter jedem Blatt.
+Eine dezente Kontur markiert die aktuelle Seite. Klicke mit dem Zeiger auf
+eine Seite, um sie wieder in Leseskalierung zu sehen.
+Unter **Einstellungen → Motero Compliments** kannst du RSVP und Lesezeichen
+einzeln ausschalten und das Datumsformat für neue Fahnen wählen.
+Vorhandene Kommentare bleiben beim Wechsel unverändert.
 Bei aktivem Zuschnitt orientiert sich das Raster an typischen Seitenmaßen.
 Beim Herauszoomen wird mehr vom automatisch beschnittenen Rand sichtbar.
 Fahnen und ihr Abstand zum Rand skalieren mit der PDF-Seite.
@@ -150,14 +170,21 @@ Strg+C-Vorlagen. Bei einer eigenen Vorlage heißt der Menübefehl **Überschrift
   wieder frei. **Alle Pins lösen** setzt die Auswahl für diese PDF zurück.
   Angeheftete Tags stehen im Tag-Tab unter den farbigen Tags in Pin-Reihenfolge.
   Die Palette füllt freie Plätze mit den häufigsten übrigen Tags der PDF auf.
-  Unter **Einstellungen → RSVP → Quick Tags** sind beide Gruppen einzeln
+  Unter **Einstellungen → Motero Compliments → Quick Tags** sind beide Gruppen einzeln
   abschaltbar. Die acht Dokument-Tags erscheinen
   in zwei Zeilen mit je vier Feldern. Bei langen Namen zeigt der Tooltip den
   vollständigen Text. Farbige Quick-Tags belegen keinen Pin. Die Pins werden
   lokal im Zotero-Profil pro Bibliothek und Anhang gespeichert.
   Bei einer Textauswahl zuerst die Tags wählen, dann mit einer Farbe markieren.
   Ein Rechtsklick auf eine vorhandene Annotation öffnet die Palette zum direkten
-  Ändern der Farbe und Tags. Weitere Zotero-Aktionen liegen unter **…**.
+  Ändern der Farbe und Tags. Ist die Anmerkungsliste ausgeblendet, zeigt
+  ein Linksklick die Palette mit dem Kommentarfeld. Unter den Quick-Tags
+  stehen die bereits vergebenen Tags als Kacheln. **+ Tag** öffnet die native
+  Eingabe und rückt mit jedem neuen Tag weiter. Jede Zeile hat vier Plätze.
+  Ein langer Name nutzt nur Platz, den kürzere Namen derselben Zeile sparen.
+  Freie Plätze behalten ihre Breite. Nach sechs Zeilen einschließlich der
+  Dokument-Quick-Tags scrollt der Tagbereich. Das Kommentarfeld bleibt
+  darunter erreichbar. Weitere Zotero-Aktionen liegen unter **…**.
 
 Zuschnitt und Modi werden lokal pro Bibliothek und Anhang gespeichert.
 Lesezeichen sind normale Zotero-Notizannotationen mit `Bookmark ·` bzw.
@@ -172,6 +199,27 @@ Er speichert bis zu 512 gemessene Rahmen pro Dokument lokal. **Zoom zurücksetze
 verwendet bei zugeschnittener PDF eine gemeinsame Größe für beide Blattseiten.
 Bei Breitenanpassung zählt die breitere der beiden typischen Seiten. Für ungewöhnlich
 große Seiten kann man manuell herauszoomen.
+
+## Gedruckte Buchseiten in der PDF speichern
+
+Wähle **Gliederung → + → Seitenzahlen…** vor dem Hinzufügen neuer Einträge.
+**Automatisch erkennen** sucht in der Textschicht am oberen und unteren Rand
+nach zusammenhängenden Zahlenfolgen. Ohne verwertbare Textschicht trägst
+du Bereiche manuell ein. Die Erkennung lässt manuell festgelegte Bereiche
+unverändert. **Zurücksetzen** verwirft die Vorschau.
+
+Für ein Vorwort kannst du etwa PDF-Blätter 1 bis 17 römisch zählen und
+ab PDF-Blatt 18 mit 1 neu beginnen. Bestätige jeden Abschnitt mit **Anwenden**.
+Prüfe in der Vorschau die Seiten ohne sicheren Treffer und doppelte Zahlen
+mit Sternchen. **In PDF speichern** schreibt die Zuordnung als `/PageLabels`
+in denselben Anhang. Der Inhalt der Seiten, Gliederungsziele und bestehende
+Anmerkungsbeschriftungen bleiben erhalten. Bei schreibgeschützten oder
+signierten Dateien wird das Schreiben verhindert.
+
+Im oberen Seitenfeld führt **7** im Beispiel zu PDF-Seite 24. Bei mehreren
+Treffern bietet **Enter** die PDF-Positionen zur Auswahl an. Im Gliederungseditor
+kannst du die Buchseite oder die PDF-Seite eingeben. Bei mehrdeutiger Zählung
+wähle die eindeutige PDF-Position.
 
 ## PDF-Inhaltsverzeichnis
 

@@ -1,3 +1,5 @@
+import { libraryTags } from './library-tags.mjs';
+let removeTree;
 import { initializeWords, learnCachedText } from './dictionaries.mjs';
 import { appendPin, selectionTags, syncPalette } from './annotation-palette.mjs';
 import { colors } from './colors.mjs';
@@ -8,7 +10,7 @@ import { element, flagIcon } from './ui.mjs';
 import { listenForCopy, listenForOutline } from './reader-copy.mjs';
 import { registerCopySettings } from './copy-settings.mjs';
 import { ReaderUI } from './reader-ui.mjs';
-import { bookmarkToggleOff } from './vendor/motero/reader-bookmark.mjs';
+import { bookmarkToggleOff, bookmarkTimestamp } from './vendor/motero/reader-bookmark.mjs';
 export { signal as readerSignal } from './bridge.mjs';
 
 const bookmarkColorPref = 'extensions.moteroCompliments.bookmarkColor';
@@ -18,6 +20,8 @@ const states = new Map();
 const bindings = [];
 let active = false, pluginID, pluginRoot;
 const t = (de, en) => Zotero.locale?.startsWith('de') ? de : en;
+const enabled = key => Zotero.Prefs.get('extensions.moteroCompliments.enable'+key,true) !== false;
+const observers = [];
 const logError = error => Zotero.logError(error);
 
 export class ReaderState {
@@ -43,6 +47,7 @@ export class ReaderState {
   }
   discover() {
     if (this.closed) return;
+    this.views.get(waive(this.internal._primaryView))?.syncPrintedLabels();
     this.ui?.sync();
     syncPalette(this);
     const current = [this.internal._primaryView, this.internal._secondaryView].filter(Boolean).map(waive);
@@ -61,6 +66,7 @@ export class ReaderState {
     const focused = this.internal._lastView;
     return this.views.get(focused) || this.views.values().next().value;
   }
+  get bookmarksEnabled() { return enabled('Bookmarks'); }
   canEdit() { return !this.closed && !this.internal._state.readOnly && this.reader._item.isEditable(); }
   annotations() { return this.internal._state.annotations || []; }
   change(value) {
@@ -96,6 +102,19 @@ export class ReaderState {
         label: t(...names), color, checked: current?.color === color, disabled: false,
         onCommand: () => this.toggleBookmark(index, color, current?.id).catch(error => this.error(error))
       }));
+      const paint = event => {
+        for (const item of event.target.querySelectorAll('menuitem')) {
+          const choice = choices.find(c => c.label === item.getAttribute('label'));
+          if (!choice) continue;
+          const svg = '<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16"><rect width="14" height="14" x="1" y="1" rx="2" fill="'+choice.color+'"/>' +
+            (choice.checked ? '<path stroke="white" fill="none" d="M3 8l3 3 7-7"/>' : '')+'</svg>';
+          const uri = 'data:image/svg+xml,'+encodeURIComponent(svg);
+          item.setAttribute('image',uri);
+          item.style.setProperty('list-style-image','url("'+uri+'")','important');
+          item.style.setProperty('border-inline-start','4px solid '+choice.color,'important');
+        }
+      };
+      this.reader._popupset?.addEventListener('popupshowing',paint,{once:true});
       this.reader._openContextMenu({ x: frame.left + event.clientX, y: frame.top + event.clientY,
         itemGroups: [choices] });
     });
@@ -138,8 +157,7 @@ export class ReaderState {
         if (!this.canEdit()) return;
         const viewport = page.getViewport(contentData(entry.win, { scale: 1, rotation: page.rotate }));
         const annotation = bookmarkAnnotation(viewport, index, bounds,
-          entry.view._getPageLabel(index, true), new Intl.DateTimeFormat(Zotero.locale,
-            { dateStyle: 'short', timeStyle: 'short' }).format(new Date()), Zotero.locale?.startsWith('de'));
+          entry.view._getPageLabel(index, true), bookmarkTimestamp(new Date(),Zotero.locale,Zotero.Prefs.get('extensions.moteroCompliments.bookmarkDate',true)), Zotero.locale?.startsWith('de'));
         const chosen = color || Zotero.Prefs.get(bookmarkColorPref, true);
         if (Object.hasOwn(colors, chosen)) annotation.color = chosen;
         entry.primeBookmark(index);
@@ -196,7 +214,8 @@ export class ReaderState {
     this.removeCopy();
     this.removeOutlineMenu();
     if (this.doc.querySelector('.motero-palette')) this.internal.closeContextMenu();
-    for (const row of this.doc.querySelectorAll('.motero-quick-tags')) row.remove();
+    for (const row of this.doc.querySelectorAll('.motero-quick-tags,[data-mt-extra]')) row.remove();
+    for (const node of this.doc.querySelectorAll('[data-mt-edit]')) node.removeAttribute('data-mt-edit');
     for (const dialog of this.dialogs) dialog.close();
     for (const entry of this.views.values()) entry.destroy();
     this.ui.destroy();
@@ -230,9 +249,10 @@ export async function startup({ id, rootURI }) {
   active = true; pluginID = id; pluginRoot = rootURI;
   resources = Services.io.getProtocolHandler('resource').QueryInterface(Components.interfaces.nsIResProtocolHandler);
   resources.setSubstitution('motero-compliments', Services.io.newURI(rootURI));
+  removeTree=libraryTags(t);
   const wordsReady = initializeWords(rootURI);
   removeCopySettings = registerCopySettings(t);
-  Zotero.PreferencePanes.register({ pluginID: id, id: 'motero-rsvp', label: 'RSVP',
+  Zotero.PreferencePanes.register({ pluginID: id, id: 'motero-rsvp', label: 'Motero Compliments',
     src: t('rsvp-de.xhtml', 'rsvp-en.xhtml') }).catch(logError);
   const register = (type, fn) => { Zotero.Reader.registerEventListener(type, fn, id); bindings.push([type, fn]); };
   register('renderToolbar', toolbar);
@@ -241,7 +261,7 @@ export async function startup({ id, rootURI }) {
     if (state) selectionTags(state, params, append);
   });
   register('createViewContextMenu', ({ reader, doc, params, append }) => {
-    if (!params.position?.rects?.length) return;
+    if (!params.position?.rects?.length || !enabled('RSVP')) return;
     const state = adopt(reader, doc);
     if (!state) return;
     const position = params.position;
@@ -268,12 +288,18 @@ export async function startup({ id, rootURI }) {
     const doc = reader._iframeWindow?.document;
     if (doc) toolbar({ reader, doc });
   }
+  for (const name of ['RSVP','Bookmarks']) observers.push(Zotero.Prefs.registerObserver(
+    'extensions.moteroCompliments.enable'+name, () => {
+      for (const state of states.values()) { state.ui.sync(); state.changedAnnotations(); }
+    },true));
   observerID = Zotero.Notifier.registerObserver({ notify: () => {
     for (const state of states.values()) state.changedAnnotations();
   } }, ['item'], 'moteroCompliments');
 }
 let observerID;
 export function shutdown() {
+  for (const id of observers.splice(0)) Zotero.Prefs.unregisterObserver(id);
+  removeTree?.();
   removeCopySettings?.();
   removeCopySettings = null;
   active = false;

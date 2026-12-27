@@ -1,3 +1,7 @@
+<groupbox>
+  <html:h2>RSVP</html:h2>
+  <checkbox label="RSVP aktivieren" preference="extensions.moteroCompliments.enableRSVP"/>
+</groupbox>
 <groupbox id="motero-rsvp-settings">
   <checkbox label="Zwei Wörter gleichzeitig anzeigen" preference="extensions.moteroCompliments.rsvp.pair"/>
   <checkbox label="Lange Wörter länger anzeigen" preference="extensions.moteroCompliments.rsvp.adaptive"/>
@@ -8,9 +12,24 @@
 </groupbox>
 
 <groupbox>
+  <html:h2>Lesezeichen</html:h2>
+  <checkbox label="Lesezeichen aktivieren" preference="extensions.moteroCompliments.enableBookmarks"/>
+  <label value="Datumsformat für neue Lesezeichen"/>
+  <menulist preference="extensions.moteroCompliments.bookmarkDate"><menupopup>
+    <menuitem value="local" label="Systemformat"/>
+    <menuitem value="iso" label="2026-03-15 14:30 UTC"/>
+    <menuitem value="de" label="15.03.2026 14:30"/>
+    <menuitem value="us" label="03/15/2026 2:30 PM"/>
+  </menupopup></menulist>
+</groupbox>
+
+<groupbox>
   <html:h2>Quick Tags</html:h2>
   <checkbox label="Farbige Quick Tags" preference="extensions.moteroCompliments.colorTags"/>
   <checkbox label="Dokument-Tags (Pins und häufigste Tags)" preference="extensions.moteroCompliments.documentTags"/>
+</groupbox>
+
+<groupbox>
   <html:h2>Wörterbücher und OCR</html:h2>
   <checkbox label="Deutsch" preference="extensions.moteroCompliments.dict.de"/>
   <checkbox label="Englisch" preference="extensions.moteroCompliments.dict.en"/>

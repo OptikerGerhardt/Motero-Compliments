@@ -42,11 +42,37 @@ async function run() {
       ok(addon.version === TEST_EXPECTED_VERSION && addon.isActive, 'Zotero downloads, verifies and activates the published update');
     }
     const attachment = await Zotero.Attachments.importFromFile({ file: TEST_ROOT + '/fixture.pdf' });
+    const mainWindow = Zotero.getMainWindow();
+    const libraryTree = await wait(() => mainWindow.document.querySelector('#motero-library-tree'), 'library tag controls', 5000);
+    const example = new Zotero.Item('book');
+    example.setField('title','Branch test');
+    example.addTag('Gefühl/Erhabene');
+    await example.saveTx();
+    libraryTree.querySelector('button').click();
+    const parentTag = await wait(() => libraryTree.querySelector('[title="Gefühl"]'), 'parent of library tag', 4500);
+    ok(libraryTree.querySelector('[title="Gefühl/Erhabene"]'), 'Native library shows synthetic parent and full child path');
+    parentTag.click();
+    await wait(() => libraryTree.textContent.includes('×  Gefühl'), 'parent filter', 3000);
+    const libraryPinKey='extensions.moteroCompliments.pins.'+attachment.libraryID+'.TESTONLY';
+    Zotero.Prefs.set(libraryPinKey,JSON.stringify(['Anderes','Gefühl/Erhabene']),true);
+    const savedPrompt=mainWindow.prompt, savedConfirm=mainWindow.confirm;
+    let renamePreview='';
+    try {
+      mainWindow.prompt=()=> 'Ästhetik';
+      mainWindow.confirm=text=>{renamePreview=text;return true;};
+      libraryTree.querySelector('[title="Gefühl"]').dispatchEvent(new mainWindow.MouseEvent('contextmenu',{bubbles:true,cancelable:true}));
+      await wait(()=>libraryTree.querySelector('[title="Ästhetik/Erhabene"]'),'native branch rename',6000);
+      ok(renamePreview.includes('Gefühl/Erhabene') && example.hasTag('Ästhetik/Erhabene') &&
+        Zotero.Prefs.get(libraryPinKey,true)===JSON.stringify(['Anderes','Ästhetik/Erhabene']),'Native branch rename and pin order');
+    } finally { mainWindow.prompt=savedPrompt;mainWindow.confirm=savedConfirm;Zotero.Prefs.clear(libraryPinKey,true); }
+    libraryTree.querySelector('button').click();
+    await Zotero.Promise.delay(300);
+    await example.eraseTx();
     const file = await attachment.getFilePathAsync(), before = await IOUtils.read(file);
     const reader = await Zotero.Reader.open(attachment.id); await reader._initPromise;
     const internal = reader._internalReader, doc = reader._iframeWindow.document;
     internal.toggleSidebar(true);
-    const tab = await wait(() => doc.getElementById('viewMoteroBookmarks'), 'native bookmark tab');
+    let tab = await wait(() => doc.getElementById('viewMoteroBookmarks'), 'native bookmark tab');
     const view = await wait(() => internal._primaryView?._iframeWindow?.PDFViewerApplication?.pdfDocument
       && internal._primaryView, 'PDF viewer');
     const win = view._iframeWindow, viewer = win.PDFViewerApplication.pdfViewer;
@@ -203,6 +229,7 @@ async function run() {
       const menu = await wait(() => reader._popupset.querySelector('menupopup[state="open"]')
         || [...reader._popupset.querySelectorAll('menupopup')].find(item => item.state === 'open'), 'bookmark colors', 3000);
       ok(menu.children.length === 9, 'Nine bookmark colors available for ' + label);
+      ok(new Set([...menu.children].map(node=>node.style.borderInlineStartColor)).size===9,'Nine distinct native menu previews');
       menu.activateItem(menu.querySelector('menuitem[label="' + label + '"]'));
       await wait(() => bookmarks()[0]?.color === expected && menu.state !== 'open', 'bookmark color ' + label, 3000);
       ok(bookmarks()[0].id === markID, 'Bookmark identity survives color change to ' + label);
@@ -228,6 +255,54 @@ async function run() {
     for (const [i, color] of ['#ff8c00','#0088ff','#00a080','#b44280','#6060ff','#888888','#8844ee','#ff4444'].entries()) {
       await Zotero.Tags.setColor(attachment.libraryID, 'Color ' + i, color, i + 1);
     }
+    internal.toggleSidebar(false);
+    internal.setSelectedAnnotations(Components.utils.cloneInto([sourceStyle.id], reader._iframeWindow),
+      false, new reader._iframeWindow.MouseEvent('click'));
+    await Zotero.Promise.delay(200);
+    view._openAnnotationPopup();
+    const leftPalette = await wait(()=>doc.querySelector('.annotation-popup [data-mt-edit]'),'left click palette',2500);
+    const assignedTags = leftPalette.querySelector('.mt-assigned-tags');
+    const rows = [...leftPalette.querySelectorAll('.mt-assigned-tags')];
+    const addTile = rows.at(-1).lastElementChild;
+    const tagScroll = leftPalette.querySelector('.mt-tag-scroll');
+    ok(addTile.classList.contains('mt-add-tag') && rows.length===3 && rows.every(row=>row.children.length===4) &&
+      assignedTags.getBoundingClientRect().top >= leftPalette.querySelector('.motero-pin-row').getBoundingClientRect().bottom &&
+      tagScroll.getBoundingClientRect().bottom <= leftPalette.querySelector('.comment').getBoundingClientRect().top,
+      'Assigned tag tiles end with Add Tag between quick tags and comment');
+    const longTile = leftPalette.querySelector('.mt-assigned-tags [title="Erkenntnistheorie und Metaphysik"]');
+    ok(rows.every(row=>row.scrollWidth<=row.clientWidth+1 && [...row.children].every(b=>
+      b.offsetWidth<=row.clientWidth/2+1 && b.offsetTop===row.firstElementChild.offsetTop)) &&
+      longTile.offsetWidth>longTile.parentElement.clientWidth/4 && longTile.scrollWidth>longTile.clientWidth,
+      'Long tags only borrow from neighbors and preserve four slots per row');
+    await captureReader('/left-palette.png');
+    const extraTiles=Array.from({length:5},()=>assignedTags.cloneNode(true));
+    assignedTags.before(...extraTiles);
+    const step = leftPalette.querySelector('.motero-pin-row button').getBoundingClientRect().height;
+    ok(tagScroll.scrollHeight>tagScroll.clientHeight && Math.abs(tagScroll.clientHeight-(6*step+15))<2,
+      'Tag scroll limit includes both quick tag rows');
+    for(const node of extraTiles)node.remove();
+    await wait(()=>Zotero.Items.getByLibraryAndKey(attachment.libraryID,sourceStyle.id)?.getTags?.().length===pinNames.length,'assigned tags persisted');
+    addTile.click();
+    const addField = await wait(()=>reader._popupset.querySelector('.tags-popup tags-box [isNew] editable-text input'),'add tile opens native tag input',4000);
+    const editTagsPanel=addField.closest('.tags-popup');
+    const editableTag=addField.closest('editable-text');
+    editableTag.value='Tile test';
+    await addField.closest('tags-box').saveTag({currentTarget:editableTag,type:'change'});
+    editTagsPanel.hidePopup();
+    await wait(()=>doc.querySelector('.mt-assigned-tags [title="Tile test"]'),'new tile appears after native edit',4000);
+    const moved = doc.querySelector('.mt-assigned-tags .mt-add-tag');
+    ok(moved.parentElement.childElementCount===1 && Math.abs(moved.offsetWidth-(moved.parentElement.clientWidth-9)/4)<1 &&
+      doc.querySelectorAll('.mt-assigned-tags').length===4,
+      'Add Tag follows the new tile');
+    internal._annotationManager.updateAnnotations(Components.utils.cloneInto([{id:sourceStyle.id,tags:pinNames.map(name=>({name}))}],reader._iframeWindow));
+    await wait(()=>!doc.querySelector('.mt-assigned-tags [title="Tile test"]'),'removed tag no longer occupies a tile',3000);
+    await Zotero.Promise.delay(150);
+    ok(leftPalette.querySelector('.comment') && leftPalette.querySelector('.motero-actions-row'), 'Left palette keeps editable comment and actions');
+    view._onSetAnnotationPopup();
+    internal.setSelectedAnnotations(Components.utils.cloneInto([], reader._iframeWindow), false, new reader._iframeWindow.MouseEvent('click'));
+    internal.toggleSidebar(true);
+    await Zotero.Promise.delay(250);
+    tab = await wait(() => doc.getElementById('viewMoteroBookmarks'), 'reopened bookmark tab');
     const pinKey = 'extensions.moteroCompliments.pins.' + attachment.libraryID + '.' + attachment.key;
     const tagsTab = doc.getElementById('viewMoteroTags');
     const tagsPanel = doc.getElementById('moteroTagsView');
@@ -309,6 +384,10 @@ async function run() {
       nativeGhost.lastChild.getBoundingClientRect().width > 3, 'Native ghost fits inside the editor');
     nativeField.dispatchEvent(new reader._window.KeyboardEvent('keydown', { bubbles:true, key:'ArrowRight', cancelable:true }));
     ok(nativeField.value === 'Platon', 'Native Zotero editor accepts inline tag completion');
+    nativeField.value = 'Ethik';
+    nativeField.dispatchEvent(new reader._window.Event('input', { bubbles:true }));
+    nativeField.dispatchEvent(new reader._window.KeyboardEvent('keydown', { bubbles:true, key:'Enter', shiftKey:true, cancelable:true }));
+    ok(nativeField.value === 'Philosophie/Kant/Ethik', 'Shift+Enter restores nested tag from exact leaf');
     nativeField.value = '';
     nativeField.dispatchEvent(new reader._window.Event('input', { bubbles:true }));
     tagBox.parentElement.hidePopup();
@@ -316,6 +395,10 @@ async function run() {
     await wait(() => !tagByPath('Philosophie/Kant/Ethik'), 'tree updates after removing nested tag', 4000);
     internal.setSelectedAnnotations(Components.utils.cloneInto([], reader._iframeWindow), false, new reader._iframeWindow.MouseEvent('click'));
     const divider = content.querySelector('.mt-divider');
+    await dragPane(doc.getElementById('viewMoteroBookmarks'),.82);
+    ok(content.querySelectorAll('[data-mt-tab]').length === 2, 'Two lower tabs share one sidebar group');
+    content.querySelector('[data-mt-tab=tags]').click();
+    await wait(() => tagsPanel.getAttribute('data-mt-pane') === 'bottom','switch between lower tabs',2500);
     const oldHeight = tagsPanel.offsetHeight;
     await dragPane(divider,.38);
     ok(tagsPanel.offsetHeight > oldHeight, 'Dragging divider resizes both views');
@@ -467,7 +550,7 @@ async function run() {
     ok(taggedSelection.tags.some(tag => tag.name === 'Quick test'), 'Quick tag chosen before color persists on the new highlight');
     internal._annotationManager.deleteAnnotations(Components.utils.cloneInto([taggedSelection.id], reader._iframeWindow));
     internal.toggleSidebar(true); tab.click();
-    const panel = doc.getElementById('moteroBookmarksView');
+    let panel = doc.getElementById('moteroBookmarksView');
     ok(tab.getAttribute('aria-selected') === 'true' && doc.body.classList.contains('motero-bookmarks-open'), 'Bookmark list opens as a native sidebar tab');
     ok(panel.querySelectorAll('[data-motero-bookmark-id]').length === 1, 'Bookmark sidebar lists only semantic bookmarks');
     const search = doc.querySelector('.sidebar-toolbar .motero-search');
@@ -576,6 +659,14 @@ async function run() {
     reader.navigate({ pageIndex: 0 });
     await wait(() => viewer.currentPageNumber === 1, 'return to odd page');
     ok(JSON.stringify(bookmarks()[0].position) === storedPosition, 'Changing crop never rewrites bookmark annotation coordinates');
+    tab = doc.getElementById('viewMoteroBookmarks');
+    panel = doc.getElementById('moteroBookmarksView');
+    const enabledKey='extensions.moteroCompliments.enable';
+    for (const name of ['RSVP','Bookmarks']) Zotero.Prefs.set(enabledKey+name,false,true);
+    await wait(()=>!doc.querySelector('.motero-rsvp') && !corner(0),'disable RSVP and bookmark overlays',4000);
+    ok(bookmarks().length===1 && tab.classList.contains('mt-secondary'),'Feature switches retain underlying annotation');
+    for (const name of ['RSVP','Bookmarks']) Zotero.Prefs.set(enabledKey+name,true,true);
+    await wait(()=>doc.querySelector('.motero-rsvp') && corner(0),'restore RSVP and bookmark overlays',4000);
     const originalScrollMode = viewer.scrollMode;
     viewer.scrollMode = 2;
     viewer.currentScaleValue = .24;
@@ -587,9 +678,15 @@ async function run() {
     ok(outlineStyle.display !== 'none' && outlineStyle.boxShadow !== 'none', 'Visible current page outline in Wrapped');
     ok(Math.abs(toggle(0).getBoundingClientRect().width - corner(0).querySelector('svg').getBoundingClientRect().width) < 1,
       'Wrapped bookmark hit area follows marker');
-    viewer.scrollMode = originalScrollMode;
+    ok(win.document.querySelector('.mt-folio')?.textContent,'Wrapped page labels');
+    viewer.getPageView(2).div.dispatchEvent(new win.MouseEvent('click',Components.utils.cloneInto({button:0,bubbles:true,cancelable:true},win)));
+    await wait(()=>viewer.currentScale>.24 && viewer.currentPageNumber===3,'click returns to reading at page three',3500);
+    await wait(()=>!win.document.querySelector('.mt-folio') && viewer.getPageView(2).renderingState===3,
+      'finish rendering at reading scale before changing scroll mode',6000);
+    viewer.scrollMode = 0;
     viewer.currentScaleValue = manualScale;
     await wait(() => !win.document.querySelector('[data-motero-current]'), 'remove wrapped outline', 3000);
+    viewer.scrollMode=originalScrollMode;
     viewer.pagesRotation = 90; await Zotero.Promise.delay(300);
     ok(viewer.getPageView(0).div.style.clipPath.includes('inset('), 'Crop and flag survive user view rotation');
     viewer.pagesRotation = 0;
@@ -822,7 +919,7 @@ async function run() {
       sortIndex: '00002|000000|00100', position: { pageIndex: 2, rects: [[120, 500, 142, 522]] }
     }, liveView._iframeWindow), false);
     const nativeNote = await wait(() => outlined.getAnnotations().find(item =>
-      item.annotationComment === 'Synthetic note saved in Zotero' && item.getTags().some(tag => tag.tag === 'Keep this tag')),
+      item.annotationComment === 'Synthetic note saved in Zotero' && item.annotationPosition && item.getTags().some(tag => tag.tag === 'Keep this tag')),
       'database-only annotation with tag');
     const noteState = item => JSON.stringify([item.id, item.key, item.parentID, item.annotationComment,
       item.annotationColor, item.annotationPosition, item.getTags()]);
@@ -944,6 +1041,32 @@ async function run() {
       noteState(outlined.getAnnotations().find(item => item.key === nativeNote.key)) === savedNote,
       'Batch deletion promotes remaining children and retains Zotero annotations');
 
+    liveDoc.querySelector('.motero-outline-tool').click();
+    const labelsButton = await wait(() => [...liveDoc.querySelectorAll('[data-motero-outline-editor] button')].find(b=>b.textContent === 'Page labels…' && !b.disabled),'labels ready');
+    labelsButton.click();
+    const labelDialog = await wait(() => liveDoc.querySelector('.mt-folios[open]'),'page label editor',3000);
+    const [first, last, initial] = labelDialog.querySelectorAll('input');
+    clickText(labelDialog,'Detect automatically');
+    await wait(()=>labelDialog.querySelector('[role=status]').textContent.includes('detected'),'scan page labels',12000);
+    first.value=1; last.value=4; initial.value=1;
+    labelDialog.querySelector('select').value='R';
+    clickText(labelDialog,'Apply');
+    first.value=5;last.value=6;
+    labelDialog.querySelector('select').value='D';
+    clickText(labelDialog,'Apply');
+    clickText(labelDialog,'Save to PDF');
+    await wait(() => !labelDialog.open && liveInternal._primaryView?._iframeWindow?.PDFViewerApplication?.pdfDocument && titleRow('Imported detail'),'page labels saved',8000);
+    await wait(()=>liveInternal._primaryView?._pageLabels?.[4]==='1','native reader resolves saved PDF labels',12000);
+    const changedPDF=Components.utils.waiveXrays(liveInternal._primaryView._iframeWindow.PDFViewerApplication.pdfDocument);
+    const pageLabels = await changedPDF.getPageLabels();
+    ok(pageLabels?.slice(0,6).join(',')==='I,II,III,IV,1,2' && (await changedPDF.getOutline()).some(entry=>entry.title==='Imported detail') &&
+      noteState(outlined.getAnnotations().find(item => item.key === nativeNote.key)) === savedNote,'Actual PageLabels preserve outline and annotation');
+    ok(liveInternal._primaryView._pageLabels?.[4]==='1', 'Reader loads printed labels after saving');
+    const field = liveDoc.getElementById('pageNumber');
+    field.value='1';
+    field.dispatchEvent(new liveReader._iframeWindow.KeyboardEvent('keydown',Components.utils.cloneInto({key:'Enter',bubbles:true,cancelable:true},liveReader._iframeWindow)));
+    await wait(()=>liveInternal._primaryView._iframeWindow.PDFViewerApplication.pdfViewer.currentPageNumber===5,'Book page one goes to PDF page five',5000);
+    ok(true,'Printed and physical page numbers navigate independently');
     const stale = await openLiveOutlineEditor('Synthetic stale edit');
     await wait(() => !stale.save.disabled, 'capture the source before an external edit');
     const newerFile = TEST_ROOT + '/newer-outlined.pdf';

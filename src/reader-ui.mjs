@@ -1,3 +1,4 @@
+import { outlineRows } from './copy-format.mjs';
 import { Sidebar } from './sidebar.mjs';
 import { syncSidebarPins } from './annotation-palette.mjs';
 import { SpeedReader } from './rsvp.mjs';
@@ -11,6 +12,40 @@ import { removeLegacyBookmarkPrefix } from './vendor/motero/reader-bookmark.mjs'
 export class ReaderUI {
   constructor(state) {
     this.speed = new SpeedReader(state);
+    this.chooseLabel = event => {
+      if (event.target.id !== 'pageNumber' || event.key !== 'Enter' || event.isComposing) return;
+      const view = state.activeView();
+      const labels = view?.view._pageLabels;
+      const label = event.target.value.trim();
+      if (!labels || !label) return;
+      const matches = [];
+      labels.forEach((value,i) => { if (label === value) matches.push(i); });
+      if (matches.length < 2) return;
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      // React's blur handler would otherwise navigate to the first match.
+      const current = view.viewer.currentPageNumber;
+      event.target.value = labels[current-1] || String(current);
+      const dialog = element(state.doc,'dialog',undefined,{class:'motero-crop-editor'});
+      const {t} = state;
+      dialog.append(element(state.doc,'h2',t('Buchseite ','Book page ')+label));
+      for (const index of matches) {
+        const button = element(state.doc,'button','PDF '+(index+1)+' / '+labels.length,{type:'button'});
+        button.addEventListener('click',()=>{
+          dialog.close();
+          state.reader.navigate({pageIndex:index}).catch(e=>state.error(e));
+        });
+        dialog.append(button);
+      }
+      const close = element(state.doc,'button',t('Abbrechen','Cancel'),{type:'button'});
+      close.addEventListener('click',()=>dialog.close());
+      dialog.append(close);
+      dialog.addEventListener('close',()=>{state.dialogs.delete(dialog);dialog.remove();},{once:true});
+      state.dialogs.add(dialog);
+      state.doc.body.append(dialog);
+      dialog.showModal();
+    };
+    state.doc.addEventListener('keydown',this.chooseLabel,true);
     this.orderMenu = event => {
       const items = [...event.target.querySelectorAll('menuitem')];
       const byLabel = label => items.find(node => node.getAttribute('label') === label);
@@ -58,6 +93,17 @@ export class ReaderUI {
       end.prepend(this.outlineTool);
     }
     this.sidebar.sync();
+    if (this.sidebar.visible('outline')) {
+      const {outline, pageLabels} = this.state.internal._state;
+      const rows = outlineRows(outline);
+      for (const row of this.doc.querySelectorAll('.outline-view .item[data-id]')) {
+        const item = rows[Number(row.dataset.id)];
+        const index = item?.location?.position?.pageIndex;
+        const label = Number.isInteger(index) && item.title === row.parentElement.getAttribute('aria-label')
+          ? pageLabels?.[index] ?? String(index+1) : '';
+        if (row.dataset.mtLabel !== label) row.dataset.mtLabel = label;
+      }
+    }
     const popup = this.doc.querySelector('.appearance-popup');
     if (popup && !popup.querySelector('[data-motero-crop-settings]')) {
       const reference = popup.querySelector('.group .option > label') || popup;
@@ -213,6 +259,8 @@ export class ReaderUI {
   destroy() {
     syncSidebarPins(this.state, true);
     this.state.reader._popupset?.removeEventListener('popupshowing', this.orderMenu);
+    this.doc.removeEventListener('keydown',this.chooseLabel,true);
+    for(const node of this.doc.querySelectorAll('[data-mt-label]')) node.removeAttribute('data-mt-label');
     this.speed.destroy();
     this.setActive(false);
     this.doc.removeEventListener('contextmenu', this.captureTag, true);

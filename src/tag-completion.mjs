@@ -1,4 +1,4 @@
-import { completion } from './tag-tree.mjs';
+import { completions } from './tag-tree.mjs';
 
 // The overlay never puts a proposed suffix in the input or its undo history.
 // A transparent prefix mirrors the actual caret, including horizontal scroll.
@@ -18,11 +18,20 @@ export function suggest(input, names, onAccept) {
   const tail = doc.createElementNS(ghost.namespaceURI, 'span');
   ghost.append(prefix, tail);
   parent.append(ghost);
-  let candidate;
+  let candidate, choice=0, previous;
+  const path = doc.createElementNS(ghost.namespaceURI,'span');
+  path.style.cssText='position:absolute;top:100%;left:0;min-width:100%;width:max-content;max-width:230px;overflow-wrap:anywhere;z-index:20;background:Canvas;color:CanvasText;border:1px solid GrayText;border-radius:4px;padding:4px;font:inherit;pointer-events:none';
+  parent.append(path);
   function refresh(event) {
     const end = input.value.length;
-    candidate = !event?.isComposing && input.selectionStart === end && input.selectionEnd === end
-      && completion(input.value, names()) || null;
+    if (previous !== input.value) {choice=0;previous=input.value;}
+    const list = !event?.isComposing && input.selectionStart === end && input.selectionEnd === end
+      ? completions(input.value,names()) : [];
+    candidate = list[choice % list.length];
+    const hint = candidate && (!candidate.direct || list.length>1) && doc.activeElement===input
+      ? candidate.name+(list.length>1?'  '+(choice%list.length+1)+'/'+list.length+'  ↓':'') : '';
+    if (path.textContent!==hint) path.textContent=hint;
+    path.style.display=hint?'block':'none';
     if (!candidate?.suffix) {
       ghost.style.display = 'none';
       return;
@@ -40,16 +49,22 @@ export function suggest(input, names, onAccept) {
     if (tail.textContent !== candidate.suffix) tail.textContent = candidate.suffix;
   }
   function accept(event) {
-    if (event.isComposing || event.shiftKey || event.ctrlKey || event.metaKey || event.altKey
-        || !['Tab','ArrowRight'].includes(event.key)) return;
+    if (event.isComposing || event.ctrlKey || event.metaKey || event.altKey) return;
+    if (event.key==='ArrowDown' && completions(input.value,names()).length>1) {
+      choice++; refresh(); event.stopImmediatePropagation(); event.preventDefault(); return;
+    }
+    if (!(event.shiftKey ? event.key==='Enter' : ['Tab','ArrowRight'].includes(event.key))) return;
     refresh();
-    if (!candidate?.suffix) return;
+    if (!candidate) return;
     event.preventDefault();
     event.stopImmediatePropagation();
+    const accepted=candidate.name;
     if (doc.activeElement !== input) input.focus();
-    onAccept(candidate.name);
+    onAccept(accepted);
     refresh();
   }
+  const hide=()=>{path.style.display='none';};
+  input.addEventListener('blur',hide);
   const events = ['input','keyup','click','focus','scroll','compositionend'];
   for (const type of events) input.addEventListener(type, refresh);
   // Intercept Tab before editable-text commits the partially typed tag.
@@ -58,7 +73,7 @@ export function suggest(input, names, onAccept) {
   return { refresh, dispose() {
     for (const type of events) input.removeEventListener(type, refresh);
     parent.removeEventListener('keydown', accept, true);
-    ghost.remove();
+    input.removeEventListener('blur',hide); path.remove(); ghost.remove();
     if (relative) parent.style.position = old;
   } };
 }

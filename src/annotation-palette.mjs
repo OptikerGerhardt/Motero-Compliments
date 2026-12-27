@@ -1,3 +1,4 @@
+import { colors } from './colors.mjs';
 import { displayName } from './tag-tree.mjs';
 import { contentData, waive } from './bridge.mjs';
 import { isReaderBookmark } from './core.mjs';
@@ -211,6 +212,7 @@ function anchor(state, item) {
 function position(menu, target) {
   const win = menu.ownerDocument.defaultView;
   const tip = element(menu.ownerDocument, 'div', '', { class: 'motero-palette-pointer' });
+  menu.style.visibility='hidden'; tip.hidden=true;
   menu.after(tip);
   menu.reposition = () => win.requestAnimationFrame(() => {
     if (!menu.isConnected) return;
@@ -223,7 +225,7 @@ function position(menu, target) {
     // React sets inline click coordinates after the initial layout pass.
     menu.style.setProperty('--motero-left', left + 'px');
     menu.style.setProperty('--motero-top', top + 'px');
-    tip.hidden = !target;
+    menu.style.visibility=''; tip.hidden = !target;
     if (!target) return;
     tip.style.left = Math.max(left + 12, Math.min(target.x, left + rect.width - 12)) + 'px';
     tip.style.top = top + (above ? rect.height : 0) + 'px';
@@ -233,6 +235,7 @@ function position(menu, target) {
 }
 
 export function syncPalette(state) {
+  syncLeft(state);
   const pointer = state.doc.querySelector('.motero-palette-pointer');
   if (pointer && !pointer.previousElementSibling?.classList.contains('motero-palette')) pointer.remove();
   const ids = state.paletteIDs;
@@ -263,4 +266,104 @@ export function syncPalette(state) {
   }
   if (typeof state.internal._getString === 'function') addActions(state, menu, groups, items);
   position(menu, anchor(state, items.find(item => item.id === state.paletteCurrent) || items[0]));
+}
+
+// Use Zotero's editor for both existing tags and new entries. Its normal
+// popup focuses the plus button when there are already tags on the item.
+function openAnnotationTags(state, id, tile, create) {
+  const { reader } = state;
+  const item = Zotero.Items.getByLibraryAndKey(reader._item.libraryID, id);
+  if (!item || item.parentID !== reader._item.id || !reader._openTagsPopup) return;
+  const {left, top} = tile.getBoundingClientRect();
+  reader._openTagsPopup(item, left, top);
+  if (!create) return;
+  const panel = reader._popupset?.lastElementChild;
+  if (!panel?.matches('.tags-popup')) return;
+  const start = () => {
+    const box = panel.querySelector('tags-box');
+    if (!state.closed && box?.count && !box.querySelector('[isNew]')) box.newTag();
+  };
+  if (panel.state === 'open') start();
+  else panel.addEventListener('popupshown', start, {once:true});
+}
+
+// Keep Zotero's editable comment and tag picker mounted, including rich text.
+function syncLeft(state) {
+  const {doc,internal,reader,t}=state;
+  const popup=doc.querySelector('.annotation-popup .preview');
+  if(!popup)return;
+  const s=internal._state;
+  const id=s.selectedAnnotationIDs?.[0];
+  const current=()=>Array.from(state.annotations()).filter(a=>a.id===id);
+  const a=current()[0];
+  const enabled=a && s.selectedAnnotationIDs.length===1 && !a.readOnly && !a.isExternal &&
+    state.canEdit() && !isReaderBookmark(a) && !(s.sidebarOpen && state.ui.sidebar.visible('annotations'));
+  const key=enabled?JSON.stringify([id,a.type,a.color,Array.from(a.tags||[],t=>t.name)]):'';
+  if((popup.getAttribute('data-mt-edit')||'')===key)return;
+  const previous = popup.querySelector('.mt-tag-scroll');
+  const scroll = previous?.dataset.annotation === id ? previous.scrollTop : 0;
+  popup.querySelectorAll(':scope > [data-mt-extra]').forEach(n=>n.remove());
+  popup.removeAttribute('data-mt-edit');
+  if(!key)return;
+  popup.setAttribute('data-mt-edit',key);
+  const add=cls=>{
+    const row=element(doc,'div',undefined,{class:cls,'data-mt-extra':''});
+    popup.append(row); return row;
+  };
+  const button=(row,title,fn,glyph)=>{
+    const b=element(doc,'button',undefined,{type:'button',title,'aria-label':title});
+    if(glyph)b.append(icon(doc,glyph));
+    b.addEventListener('pointerdown',e=>e.preventDefault());
+    b.addEventListener('click',event=>{if(current().length && state.canEdit())fn(event);});
+    row.append(b); return b;
+  };
+  const update=changes=>internal._annotationManager.updateAnnotations(contentData(reader._iframeWindow,changes));
+  const strip=add('mt-swatches');
+  for(const [color,names] of Object.entries(colors)){
+    if(color==='#000000'&&!['text','ink'].includes(a.type))continue;
+    const b=button(strip,t(...names),()=>update([{id,color}]));
+    b.style.setProperty('--swatch',color); b.setAttribute('aria-pressed',String(color===a.color));
+  }
+  const quick = tagRow(state,current,update);
+  const stack = add('mt-tag-stack motero-quick-tags');
+  const colorsRow = quick?.querySelector('.motero-color-tags');
+  if (colorsRow) stack.append(colorsRow);
+  const list = element(doc,'div',undefined,{class:'mt-tag-scroll','data-annotation':id});
+  stack.append(list);
+  if (quick) list.append(...quick.children);
+  // Each group of four has its own sizing context, just like document pins.
+  let assigned;
+  const nextRow = () => {
+    if (!assigned || assigned.childElementCount === 4) {
+      assigned = element(doc,'div',undefined,{class:'motero-pin-row mt-assigned-tags'});
+      list.append(assigned);
+    }
+    return assigned;
+  };
+  for (const tag of a.tags || []) {
+    const tile = button(nextRow(),tag.name,e=>openAnnotationTags(state,id,e.currentTarget,false));
+    tile.textContent = displayName(tag.name);
+    if (tag.color) tile.style.color = tag.color;
+  }
+  const addTag = button(nextRow(),t('Tag hinzufügen','Add Tag'),
+    e=>openAnnotationTags(state,id,e.currentTarget,true),'plus');
+  addTag.className = 'mt-add-tag';
+  addTag.append(element(doc,'span','Tag'));
+  list.scrollTop = scroll;
+  const actions=add('motero-actions-row');
+  const ids=contentData(reader._iframeWindow,[id]);
+  const convert=type=>{
+    const b=button(actions,internal._getString('reader-convert-to-'+type),()=>internal.convertAnnotations(ids,type),type);
+    b.disabled=!['highlight','underline'].includes(a.type)||type===a.type;
+  };
+  convert('highlight');
+  button(actions,internal._getString('general-delete'),()=>internal.deleteAnnotations(ids),'delete');
+  button(actions,t('Weitere Aktionen','More actions'),event=>{
+    const win=doc.defaultView;
+    const rect=event.currentTarget.getBoundingClientRect();
+    popup.querySelector('header .more')?.dispatchEvent(new win.MouseEvent('click',contentData(win,{
+      bubbles:true,detail:1,clientX:rect.left,clientY:rect.bottom
+    })));
+  }).textContent='…';
+  convert('underline');
 }

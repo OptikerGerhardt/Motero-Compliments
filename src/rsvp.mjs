@@ -86,6 +86,9 @@ export class SpeedReader {
       }
       this.mode.sync(reader, pref('repair'), this.modeKnown ||= dictionaryLookup(this.state.words));
     }
+    if (Zotero.Prefs.get('extensions.moteroCompliments.enableRSVP',true) === false) {
+      this.close(); this.button?.remove(); return;
+    }
     if (this.button?.isConnected) return;
     const appearance = this.doc.getElementById('appearance');
     if (!appearance) return;

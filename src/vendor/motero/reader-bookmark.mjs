@@ -13,12 +13,29 @@ export const removeLegacyBookmarkPrefix = comment =>
 // A generated marker may be deleted on a second corner tap. Match the
 // timestamp against the annotation creation date, not a loose date regex:
 // comments containing user text must always be preserved.
+export function bookmarkTimestamp(date,locale,format) {
+    if (format === 'iso') return date.toISOString().slice(0,16).replace('T',' ')+' UTC';
+    if (format === 'de' || format === 'us') return new Intl.DateTimeFormat(format === 'de' ? 'de-DE':'en-US',
+        {year:'numeric',month:'2-digit',day:'2-digit',hour:format==='de'?'2-digit':'numeric',minute:'2-digit'}).format(date).replace(',','');
+    return new Intl.DateTimeFormat(locale,{dateStyle:'short',timeStyle:'short'}).format(date);
+}
+
 export function isGeneratedBookmarkComment(annotation, locale) {
     if (!isReaderBookmark(annotation)) return false;
     const comment = String(annotation.comment || '').trim().replace(/\s+/g, ' ');
     if (!/^(?:Lesezeichen|Bookmark)\s*·\s*/i.test(comment)) return false;
     const date = new Date(annotation.dateCreated);
     if (!Number.isFinite(date.getTime())) return false;
+    const value = removeLegacyBookmarkPrefix(comment);
+    for (const delta of [-60000,0,60000]) {
+        const d = new Date(date.getTime()+delta);
+        for (const format of ['iso','de','us']) {
+            if (value === bookmarkTimestamp(d,locale,format).replace(/\s+/g,' ')) return true;
+        }
+        const pad = n => String(n).padStart(2,'0');
+        const local = d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate())+' '+pad(d.getHours())+':'+pad(d.getMinutes());
+        if (value === local) return true;
+    }
     const languages = [...new Set([locale, 'de-DE', 'en-US', 'en-GB'].filter(Boolean))];
     // Creation and comment formatting can straddle a minute boundary.
     for (const language of languages) {
