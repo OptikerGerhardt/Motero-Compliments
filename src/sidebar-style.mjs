@@ -16,10 +16,16 @@ export const SIDEBAR_CSS = `
 .annotation-popup:has([data-mt-edit]){width:min(292px,94vw)!important;max-height:88vh;overflow:auto}
 .annotation-popup .preview[data-mt-edit]{display:flex;flex-direction:column;padding:7px;gap:4px}
 .annotation-popup [data-mt-edit]>header{display:none}
-.annotation-popup [data-mt-edit]>.motero-quick-tags{display:contents}
+/* The color shortcuts stay visible. Pins and assigned tags share six rows. */
+.annotation-popup .mt-tag-stack{--tile-height:calc(1.35em + 8px);--gap:3px;flex:none}
+.annotation-popup .mt-tag-scroll{display:flex;flex-direction:column;gap:var(--gap);overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;max-height:calc(6 * var(--tile-height) + 5 * var(--gap))}
+.annotation-popup .mt-tag-scroll .motero-pin-row{flex:none}
+.annotation-popup .mt-tag-scroll button{height:var(--tile-height);font-size:inherit}
+.annotation-popup .mt-assigned-tags .mt-add-tag{display:flex;align-items:center;justify-content:center;gap:3px;color:var(--fill-secondary)}
+.annotation-popup .mt-add-tag svg{width:14px;height:14px;flex:none}
+.annotation-popup [data-mt-edit]>button.tags{display:none!important}
 .annotation-popup [data-mt-edit] .comment{order:2;max-height:min(336px,45vh)!important;overflow:auto}
 .annotation-popup [data-mt-edit] .comment .content{max-height:min(336px,45vh)!important;overflow:auto}
-.annotation-popup [data-mt-edit] .tags{order:3}
 .annotation-popup [data-mt-edit] .motero-actions-row{order:4;flex:none}
 .mt-swatches{display:flex;order:-3}
 .mt-swatches button{flex:1;display:grid;place-items:center;height:28px;border-radius:4px}

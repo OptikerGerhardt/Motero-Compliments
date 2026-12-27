@@ -261,7 +261,42 @@ async function run() {
     await Zotero.Promise.delay(200);
     view._openAnnotationPopup();
     const leftPalette = await wait(()=>doc.querySelector('.annotation-popup [data-mt-edit]'),'left click palette',2500);
+    const assignedTags = leftPalette.querySelector('.mt-assigned-tags');
+    const rows = [...leftPalette.querySelectorAll('.mt-assigned-tags')];
+    const addTile = rows.at(-1).lastElementChild;
+    const tagScroll = leftPalette.querySelector('.mt-tag-scroll');
+    ok(addTile.classList.contains('mt-add-tag') && rows.length===3 && rows.every(row=>row.children.length===4) &&
+      assignedTags.getBoundingClientRect().top >= leftPalette.querySelector('.motero-pin-row').getBoundingClientRect().bottom &&
+      tagScroll.getBoundingClientRect().bottom <= leftPalette.querySelector('.comment').getBoundingClientRect().top,
+      'Assigned tag tiles end with Add Tag between quick tags and comment');
+    const longTile = leftPalette.querySelector('.mt-assigned-tags [title="Erkenntnistheorie und Metaphysik"]');
+    ok(rows.every(row=>row.scrollWidth<=row.clientWidth+1 && [...row.children].every(b=>
+      b.offsetWidth<=row.clientWidth/2+1 && b.offsetTop===row.firstElementChild.offsetTop)) &&
+      longTile.offsetWidth>longTile.parentElement.clientWidth/4 && longTile.scrollWidth>longTile.clientWidth,
+      'Long tags only borrow from neighbors and preserve four slots per row');
     await captureReader('/left-palette.png');
+    const extraTiles=Array.from({length:5},()=>assignedTags.cloneNode(true));
+    assignedTags.before(...extraTiles);
+    const step = leftPalette.querySelector('.motero-pin-row button').getBoundingClientRect().height;
+    ok(tagScroll.scrollHeight>tagScroll.clientHeight && Math.abs(tagScroll.clientHeight-(6*step+15))<2,
+      'Tag scroll limit includes both quick tag rows');
+    for(const node of extraTiles)node.remove();
+    await wait(()=>Zotero.Items.getByLibraryAndKey(attachment.libraryID,sourceStyle.id)?.getTags?.().length===pinNames.length,'assigned tags persisted');
+    addTile.click();
+    const addField = await wait(()=>reader._popupset.querySelector('.tags-popup tags-box [isNew] editable-text input'),'add tile opens native tag input',4000);
+    const editTagsPanel=addField.closest('.tags-popup');
+    const editableTag=addField.closest('editable-text');
+    editableTag.value='Tile test';
+    await addField.closest('tags-box').saveTag({currentTarget:editableTag,type:'change'});
+    editTagsPanel.hidePopup();
+    await wait(()=>doc.querySelector('.mt-assigned-tags [title="Tile test"]'),'new tile appears after native edit',4000);
+    const moved = doc.querySelector('.mt-assigned-tags .mt-add-tag');
+    ok(moved.parentElement.childElementCount===1 && Math.abs(moved.offsetWidth-(moved.parentElement.clientWidth-9)/4)<1 &&
+      doc.querySelectorAll('.mt-assigned-tags').length===4,
+      'Add Tag follows the new tile');
+    internal._annotationManager.updateAnnotations(Components.utils.cloneInto([{id:sourceStyle.id,tags:pinNames.map(name=>({name}))}],reader._iframeWindow));
+    await wait(()=>!doc.querySelector('.mt-assigned-tags [title="Tile test"]'),'removed tag no longer occupies a tile',3000);
+    await Zotero.Promise.delay(150);
     ok(leftPalette.querySelector('.comment') && leftPalette.querySelector('.motero-actions-row'), 'Left palette keeps editable comment and actions');
     view._onSetAnnotationPopup();
     internal.setSelectedAnnotations(Components.utils.cloneInto([], reader._iframeWindow), false, new reader._iframeWindow.MouseEvent('click'));
@@ -646,6 +681,8 @@ async function run() {
     ok(win.document.querySelector('.mt-folio')?.textContent,'Wrapped page labels');
     viewer.getPageView(2).div.dispatchEvent(new win.MouseEvent('click',Components.utils.cloneInto({button:0,bubbles:true,cancelable:true},win)));
     await wait(()=>viewer.currentScale>.24 && viewer.currentPageNumber===3,'click returns to reading at page three',3500);
+    await wait(()=>!win.document.querySelector('.mt-folio') && viewer.getPageView(2).renderingState===3,
+      'finish rendering at reading scale before changing scroll mode',6000);
     viewer.scrollMode = 0;
     viewer.currentScaleValue = manualScale;
     await wait(() => !win.document.querySelector('[data-motero-current]'), 'remove wrapped outline', 3000);

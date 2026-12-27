@@ -8,6 +8,8 @@ simulierte Eingaben im nativen Reader und vergleichen gespeicherte Daten.
   lokaler Pin-Reihenfolge und Übernahme von `Ethik` als vollständigem Pfad.
 - Zwei Tabs unten, Wiederherstellen der Teilung, Linksklick-Palette samt
   Kommentar, neun unterschiedliche Farbvorschauen und Plugin-Schalter.
+  Die Tag-Kacheln im Popup werden auf Breite, Reihenfolge, die native
+  Tag-Eingabe und die gemeinsame Scrollgrenze von sechs Zeilen geprüft.
 - Manuelle und automatische Rahmen, Breitenanpassung an die breitere
   Seite eines Paares, Reset nach Größenwechsel, gedrehte Seiten, Fahnen,
   Seitenzahlen und Sprung aus Wrapped. In der Rasteransicht korrigiert

@@ -268,6 +268,25 @@ export function syncPalette(state) {
   position(menu, anchor(state, items.find(item => item.id === state.paletteCurrent) || items[0]));
 }
 
+// Use Zotero's editor for both existing tags and new entries. Its normal
+// popup focuses the plus button when there are already tags on the item.
+function openAnnotationTags(state, id, tile, create) {
+  const { reader } = state;
+  const item = Zotero.Items.getByLibraryAndKey(reader._item.libraryID, id);
+  if (!item || item.parentID !== reader._item.id || !reader._openTagsPopup) return;
+  const {left, top} = tile.getBoundingClientRect();
+  reader._openTagsPopup(item, left, top);
+  if (!create) return;
+  const panel = reader._popupset?.lastElementChild;
+  if (!panel?.matches('.tags-popup')) return;
+  const start = () => {
+    const box = panel.querySelector('tags-box');
+    if (!state.closed && box?.count && !box.querySelector('[isNew]')) box.newTag();
+  };
+  if (panel.state === 'open') start();
+  else panel.addEventListener('popupshown', start, {once:true});
+}
+
 // Keep Zotero's editable comment and tag picker mounted, including rich text.
 function syncLeft(state) {
   const {doc,internal,reader,t}=state;
@@ -281,6 +300,8 @@ function syncLeft(state) {
     state.canEdit() && !isReaderBookmark(a) && !(s.sidebarOpen && state.ui.sidebar.visible('annotations'));
   const key=enabled?JSON.stringify([id,a.type,a.color,Array.from(a.tags||[],t=>t.name)]):'';
   if((popup.getAttribute('data-mt-edit')||'')===key)return;
+  const previous = popup.querySelector('.mt-tag-scroll');
+  const scroll = previous?.dataset.annotation === id ? previous.scrollTop : 0;
   popup.querySelectorAll(':scope > [data-mt-extra]').forEach(n=>n.remove());
   popup.removeAttribute('data-mt-edit');
   if(!key)return;
@@ -303,8 +324,32 @@ function syncLeft(state) {
     const b=button(strip,t(...names),()=>update([{id,color}]));
     b.style.setProperty('--swatch',color); b.setAttribute('aria-pressed',String(color===a.color));
   }
-  const quick=tagRow(state,current,update);
-  if(quick){quick.setAttribute('data-mt-extra','');popup.append(quick);}
+  const quick = tagRow(state,current,update);
+  const stack = add('mt-tag-stack motero-quick-tags');
+  const colorsRow = quick?.querySelector('.motero-color-tags');
+  if (colorsRow) stack.append(colorsRow);
+  const list = element(doc,'div',undefined,{class:'mt-tag-scroll','data-annotation':id});
+  stack.append(list);
+  if (quick) list.append(...quick.children);
+  // Each group of four has its own sizing context, just like document pins.
+  let assigned;
+  const nextRow = () => {
+    if (!assigned || assigned.childElementCount === 4) {
+      assigned = element(doc,'div',undefined,{class:'motero-pin-row mt-assigned-tags'});
+      list.append(assigned);
+    }
+    return assigned;
+  };
+  for (const tag of a.tags || []) {
+    const tile = button(nextRow(),tag.name,e=>openAnnotationTags(state,id,e.currentTarget,false));
+    tile.textContent = displayName(tag.name);
+    if (tag.color) tile.style.color = tag.color;
+  }
+  const addTag = button(nextRow(),t('Tag hinzufügen','Add Tag'),
+    e=>openAnnotationTags(state,id,e.currentTarget,true),'plus');
+  addTag.className = 'mt-add-tag';
+  addTag.append(element(doc,'span','Tag'));
+  list.scrollTop = scroll;
   const actions=add('motero-actions-row');
   const ids=contentData(reader._iframeWindow,[id]);
   const convert=type=>{

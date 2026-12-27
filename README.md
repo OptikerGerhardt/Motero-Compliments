@@ -178,8 +178,13 @@ Strg+C-Vorlagen. Bei einer eigenen Vorlage heißt der Menübefehl **Überschrift
   Bei einer Textauswahl zuerst die Tags wählen, dann mit einer Farbe markieren.
   Ein Rechtsklick auf eine vorhandene Annotation öffnet die Palette zum direkten
   Ändern der Farbe und Tags. Ist die Anmerkungsliste ausgeblendet, zeigt
-  ein Linksklick zusätzlich das wachsende Kommentarfeld. Weitere
-  Zotero-Aktionen liegen unter **…**.
+  ein Linksklick die Palette mit dem Kommentarfeld. Unter den Quick-Tags
+  stehen die bereits vergebenen Tags als Kacheln. **+ Tag** öffnet die native
+  Eingabe und rückt mit jedem neuen Tag weiter. Jede Zeile hat vier Plätze.
+  Ein langer Name nutzt nur Platz, den kürzere Namen derselben Zeile sparen.
+  Freie Plätze behalten ihre Breite. Nach sechs Zeilen einschließlich der
+  Dokument-Quick-Tags scrollt der Tagbereich. Das Kommentarfeld bleibt
+  darunter erreichbar. Weitere Zotero-Aktionen liegen unter **…**.
 
 Zuschnitt und Modi werden lokal pro Bibliothek und Anhang gespeichert.
 Lesezeichen sind normale Zotero-Notizannotationen mit `Bookmark ·` bzw.

@@ -49,6 +49,12 @@ export const READER_CSS = SIDEBAR_CSS + `
    places the outer target centres at 1/16 and 15/16 of the row. */
 .motero-color-tags{display:flex;justify-content:space-between;box-sizing:border-box;padding-inline:.78125%}
 .motero-pin-row{display:grid;grid-template-columns:repeat(4,minmax(18%,auto));gap:3px;min-width:0}
+/* An empty slot reserves its full quarter. Only a shorter neighbor in
+   this row can lend space. Four 18% minima cap the widest tag below half. */
+.motero-pin-row{--slot:calc((100% - 9px) / 4)}
+.motero-pin-row:has(> :only-child){grid-template-columns:repeat(4,var(--slot))}
+.motero-pin-row:has(> :nth-child(2):last-child){grid-template-columns:repeat(2,minmax(18%,auto)) repeat(2,var(--slot))}
+.motero-pin-row:has(> :nth-child(3):last-child){grid-template-columns:repeat(3,minmax(18%,auto)) var(--slot)}
 .motero-pin-row button{min-width:0;text-align:center;box-sizing:border-box;padding:3px 5px;border-radius:5px;font:inherit;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:inherit;background:var(--fill-quinary);border:1px solid transparent}
 .motero-quick-tags button:hover{background:var(--fill-quaternary)}
 .motero-quick-tags button[aria-pressed=true]{background:var(--accent-blue,#3080ff);color:white}

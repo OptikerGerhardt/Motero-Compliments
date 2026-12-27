@@ -5,7 +5,7 @@
 - Store printed page labels in the original PDF with an editable preview, Roman and decimal sections, restarts, unlabeled pages and optional text-layer detection. Keep existing destinations and annotation labels.
 - Group multiple reader tabs above and below the divider. Move annotation filters to the top, show colored tag icons in a row and unpin by clicking a pin. Complete nested paths from a leaf with Shift+Enter.
 - Add a library tag tree with branch filters, rename preview, conflict checks and local pin migration.
-- Extend the native annotation popup with color, tags and actions. Defer the context palette until its position is known.
+- Extend the native annotation popup with color, tags and actions. Give each tag row four slots. Long names borrow only unused space from their neighbors. The Add Tag tile follows the assigned tags above the comment and the tag area scrolls after six rows. Defer the context palette until its position is known.
 - Use Wrapped by default with a reading-scale return on page click, individual page numbers and a subtle current-page outline. Stabilize small automatic crops and account for spreads in fit calculations.
 - Group settings under Motero Compliments, add RSVP and bookmark switches, restore distinct flag previews and support additional timestamp formats.
 
