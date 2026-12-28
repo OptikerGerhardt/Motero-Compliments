@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.12.0
+
+- Use one anchored palette for new and existing PDF highlights, including when the annotations sidebar is open. Enter tags inline, keep suggestions stable and resize comments from one to four lines.
+- Match active and hover states across sidebar panes. Drag active tabs in both directions. Use flag icons and compact removal buttons for bookmarks and suppress the underlying sticky-note hit target.
+- Delete folded outline branches with their descendants and keep unselected children of expanded headings. Edit page labels from the page counter or thumbnail settings.
+- Show a library tag tree by default, with the original filter and tag actions. Rename full paths or individual branch segments with a preview. Restore the classic selector in preferences.
+- Keep overview numbers inside their pages, clear them immediately on scale changes and widen narrow automatic crops within the available margins.
+
 ## 0.11.0
 
 - Store printed page labels in the original PDF with an editable preview, Roman and decimal sections, restarts, unlabeled pages and optional text-layer detection. Keep existing destinations and annotation labels.

@@ -1,3 +1,28 @@
+# Verifikation für 0.12.0
+
+Die Tests verwenden eine synthetische PDF mit 64 Seiten in isolierten
+Linux-Profilen. Die Erweiterungen prüfen die Bibliotheksfilter und die
+Rückkehr zur klassischen Ansicht, Pin-Migration, aktive Tabs beim Verschieben,
+beide zusätzlichen Seitenzahlzugänge, das Löschen eingeklappter Kapitel,
+Farbwechsel, Tag-Eingabe ohne Zusatzfenster, das Kommentarfeld mit offener
+Seitenleiste und das Ausblenden der zugrunde liegenden Notiz beim Anklicken.
+Modultests decken zusätzlich leere Gliederungen mit verborgenem Wurzelknoten,
+Pfadänderungen und den Schutz ausgeschlossener Randspalten ab.
+
+Für Zotero 10.0.10 unter Linux kann der Test über einen eigenen X11-Testbildschirm
+mit `--rich-pdf --windowed` laufen. In dieser Umgebung beendete sich Gecko
+ohne Bildschirm beim Drehen um 90 Grad nach dem Wechsel aus der Seitenübersicht
+mit einem Segmentierungsfehler. Auch die veröffentlichte 0.11.0 zeigte das bei
+gleichen Wartezeiten zwischen den Ansichtswechseln. Die Ursache ist offen.
+Mit Testbildschirm bestanden 201 Prüfungen. Bei der Fehlersuche protokolliert
+`last-step` im temporären Testprofil die letzte Ansichtsänderung.
+
+Der erneute Vergleich mit den unten aufgeführten Motero-Ständen ergab
+unveränderte SHAs. Der Desktop-Adapter nutzt die übliche Breite je Blattseite
+und respektiert manuelle Rahmen. Er filtert die Klickziele der Lesezeichen
+im Reader. Die gespeicherten Notizkoordinaten und das Tag-Format bleiben
+erhalten. Keine Prüfung auf Android-Hardware oder mit einem Sync-Konto.
+
 # Verifikation für 0.11.0
 
 Getestet mit der synthetischen 64-Seiten-PDF unter Linux x86_64 in
