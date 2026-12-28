@@ -278,19 +278,19 @@ export class PDFView {
     this.corners = new Map();
     this.dirty = new Set();
     this.noteHooks = new Map();
-    // Filter only the transient display/hit list. Keep the native annotation
-    // and its stored PDF rectangle intact for Zotero and other devices.
-    const original = view._getPageAnnotations;
+    // Ignore the backing note only for pointer hit testing. Zotero still
+    // owns the original PDF position and its annotation list.
+    const original = view.getSelectableAnnotations;
     if (typeof original === 'function') {
-      const hook = drawingHook(this.win, index => {
-        const annotations = original.call(view,index)?.slice();
-        if (this.closed || !state.bookmarksEnabled || !annotations?.length) return annotations;
-        for (let i=annotations.length-1;i>=0;i--)
-          if (isReaderBookmark(annotations[i])) annotations.splice(i,1);
-        return annotations;
+      const hook = drawingHook(state.reader._iframeWindow, position => {
+        const hits = original.call(view,waive(position));
+        if (this.closed || !state.bookmarksEnabled || !hits?.length) return hits;
+        for (let i=hits.length-1;i>=0;i--)
+          if (isReaderBookmark(hits[i])) hits.splice(i,1);
+        return hits;
       });
-      view._getPageAnnotations=hook;
-      this.restorePageList=()=>{ if (waive(view._getPageAnnotations)===waive(hook)) view._getPageAnnotations=original; };
+      view.getSelectableAnnotations=hook;
+      this.restoreHitTest=()=>{ if (waive(view.getSelectableAnnotations)===waive(hook)) view.getSelectableAnnotations=original; };
     }
     this.generation = 0;
     this.nextPage = 0; this.autoFit = true; this.warmQueue = []; this.warmWorkers = 0; this.preparationErrors = new Set();
@@ -323,12 +323,12 @@ export class PDFView {
     this.on('pagechanging', () => { this.notePagesDirty = true; this.schedule(); state.updateButtons(); });
     this.scroll = () => {
       this.lastScroll = this.win.performance.now();
-      if (!this.scrollFrame) this.scrollFrame = this.win.requestAnimationFrame(() => {
+      if (!this.scrollFrame && this.overview) this.scrollFrame = this.win.requestAnimationFrame(() => {
         this.scrollFrame = null;
-        if (this.closed || this.rescale) return;
+        if (this.closed || this.rescale || !this.overview) return;
         const visible = visiblePageIndexes(this.viewer);
         this.updateBookmarks(visible);
-        if (this.overview) this.numberPages(visible);
+        this.numberPages(visible);
       });
       if (this.state.options.mode !== 'off' || this.overview) this.schedule();
     };
@@ -442,6 +442,8 @@ export class PDFView {
       div.removeAttribute('data-motero-crop');
     }
     this.saved.clear();
+    this.gridSize = null;
+    this.standard = null;
     this.resetFrames = false;
     this.rescale = false;
   }
@@ -607,6 +609,7 @@ export class PDFView {
         }
         this.prepareAhead(current);
       }
+      if (mode === 'off') this.rescale = false;
       if (this.gridOrigin != null) {
         const page = this.viewer.getPageView(this.gridOrigin)?.div;
         this.gridOrigin = null;
@@ -665,7 +668,11 @@ export class PDFView {
         return { index:i, width: page.viewport.width * (b[2]-b[0]), height: page.viewport.height * (b[3]-b[1]) };
       });
       this.standard = spreadSize(samples);
-      if (wrapped) this.gridSize = {...overviewSize(samples),width:this.standard.width};
+      if (wrapped) {
+        this.gridSize = overviewSize(samples);
+        // Keep explicit odd/even manual frames on their existing grid.
+        if (this.state.options.mode === 'automatic') this.gridSize.width = this.standard.width;
+      }
       this.rescale = true;
     }
     if (!wrapped) this.gridSize = null;
@@ -810,8 +817,9 @@ export class PDFView {
     this.notePagesLength = native?.length;
     this.noteSignature = signature;
     const current = new Set(Array.from(native || [], waive));
-    for (const [page, { original, hook, own }] of this.noteHooks) {
+    for (const [page, { original, hook, own, restoreSelection }] of this.noteHooks) {
       if (current.has(page) && bookmarks.has(page.pageIndex)) continue;
+      restoreSelection?.();
       if (waive(page._pushNote) === waive(hook)) {
         if (own) page._pushNote = original; else delete page._pushNote;
       }
@@ -837,7 +845,18 @@ export class PDFView {
       if (this.closed || !isReaderBookmark(mark)) original.call(page, waive(items), mark);
     });
     page._pushNote = hook;
-    this.noteHooks.set(page, { original, hook, own });
+    let restoreSelection;
+    const outlines = page._pushSelectedOutlines;
+    if (typeof outlines==='function') {
+      const draw = drawingHook(this.state.reader._iframeWindow,(items,annotations)=>{
+        const list=waive(annotations).slice();
+        for (let i=list.length-1;i>=0;i--) if (isReaderBookmark(list[i])) list.splice(i,1);
+        outlines.call(page,waive(items),list);
+      });
+      page._pushSelectedOutlines=draw;
+      restoreSelection=()=>{if (waive(page._pushSelectedOutlines)===waive(draw)) page._pushSelectedOutlines=outlines;};
+    }
+    this.noteHooks.set(page, { original, hook, own, restoreSelection });
     if (redraw) page.render();
   }
   fit() {
@@ -882,7 +901,7 @@ export class PDFView {
     this.activePaper?.removeAttribute('data-motero-current');
     this.removeCopy?.();
     this.restorePalette?.();
-    this.restorePageList?.();
+    this.restoreHitTest?.();
     this.analysis.destroy(); this.resize.disconnect();
     this.clearCrops();
     this.viewer.container.removeEventListener('scroll', this.scroll);
@@ -892,7 +911,8 @@ export class PDFView {
     for (const [name, fn] of this.busHandlers) this.app.eventBus.off(name, fn);
     for (const corner of this.corners.values()) corner.remove();
     this.corners.clear();
-    for (const [page, { original, hook, own }] of this.noteHooks) {
+    for (const [page, { original, hook, own, restoreSelection }] of this.noteHooks) {
+      restoreSelection?.();
       if (waive(page._pushNote) !== waive(hook)) continue; // Another extension now owns it.
       if (own) page._pushNote = original; else delete page._pushNote;
       if (!this.view._destroyed) page.render();

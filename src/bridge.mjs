@@ -9,7 +9,7 @@ export function signal(win, callback) {
     { allowCrossOriginArguments: true });
 }
 
-// Only for the reader-owned annotation drawing hook. The caller already owns
+// Only for reader-owned annotation drawing, hit testing and popup callbacks. The caller already owns
 // these arrays/annotations; no new privileged capabilities are exposed.
 export function drawingHook(win, callback) {
   return Components.utils.exportFunction(callback, win, { allowCrossOriginArguments: true });
