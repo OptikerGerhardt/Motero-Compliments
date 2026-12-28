@@ -122,10 +122,10 @@ export function listenForOutline(state) {
       paint(visible);
     }
     const rows = [];
-    function collect(nodes, level) {
+    function collect(nodes, level, hidden = false) {
       for (const node of nodes || []) {
-        rows.push({ title: node.title, pageIndex: node.location?.position?.pageIndex, level, selected: selected.has(node) });
-        collect(node.items, level + 1);
+        rows.push({ title: node.title, pageIndex: node.location?.position?.pageIndex, level, selected: selected.has(node), cascade: hidden });
+        collect(node.items, level + 1, hidden || (selected.has(node) && !node.expanded));
       }
     }
     collect(state.internal._state.outline, 1);
@@ -144,10 +144,11 @@ export function listenForOutline(state) {
       });
     }
     if (canWriteOutline(state)) {
-      const open = remove => { clear(); editHeadings(state, rows, remove).catch(error => state.error(error)); };
+      const deletion = rows.map(r => ({...r, selected: r.selected || r.cascade}));
+      const open = remove => { clear(); editHeadings(state, remove ? deletion : rows, remove).catch(error => state.error(error)); };
       commands.push({ label: count === 1 ? t('Titel und Ebene bearbeiten…', 'Edit title and level…')
         : t('Ebene ändern', 'Change level') + ' (' + count + ')…', disabled: false, onCommand: () => open(false) },
-      { label: t('Löschen', 'Delete') + ' (' + count + ')…', disabled: false, onCommand: () => open(true) });
+      { label: t('Löschen', 'Delete') + ' (' + deletion.filter(r => r.selected).length + ')…', disabled: false, onCommand: () => open(true) });
     }
     if (commands.length) reader._openContextMenu({ x: event.clientX, y: event.clientY, itemGroups: [commands] });
   }

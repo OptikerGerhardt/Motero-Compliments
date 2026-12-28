@@ -277,7 +277,9 @@ export async function editHeadings(state, rows, remove) {
     dialog.append(element(doc, 'p', selected.slice(0, 3).map(row => row.title).join(' · ')
       + (selected.length > 3 ? ' … (' + selected.length + ')' : '')));
   }
-  if (remove) dialog.append(element(doc, 'p', t('Nicht ausgewählte Unterpunkte bleiben erhalten.',
+  if (remove && selected.some(r => r.cascade)) dialog.append(element(doc, 'p',
+    t('Eingeklappte Unterpunkte werden mitgelöscht.', 'Collapsed subheadings will also be deleted.')));
+  else if (remove) dialog.append(element(doc, 'p', t('Nicht ausgewählte Unterpunkte bleiben erhalten.',
     'Unselected subheadings will be kept.')));
   const field = (text, attrs) => {
     const label = element(doc, 'label', text);

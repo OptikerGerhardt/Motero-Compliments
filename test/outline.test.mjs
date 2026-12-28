@@ -160,3 +160,13 @@ test('editing a visible level accounts for Zotero hiding a PDF wrapper', async (
   const wrapper = first(result.catalog.lookup(PDFName.of('Outlines'), PDFDict));
   assert.equal(first(first(wrapper)).lookup(PDFName.of('Title'), PDFHexString).decodeText(), 'B');
 });
+
+test('Removing all visible children deletes the last hidden book wrapper', async () => {
+  const doc = await PDFDocument.create();
+  doc.addPage();
+  const bytes = await appendOutline(await doc.save(), ['Book','A','B'].map((title,i)=>
+    ({title,level:i?2:1,pageIndex:0})));
+  const rows = ['A','B'].map(title=>({title,level:1,pageIndex:0,selected:true}));
+  const result = await PDFDocument.load(await appendOutline(bytes,[],{edit:{rows,remove:true}}));
+  assert.equal(result.catalog.has(PDFName.of('Outlines')),false);
+});
