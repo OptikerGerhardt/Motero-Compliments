@@ -7,7 +7,7 @@ export async function editLabels(state, view, source, parent) {
   const { doc, t } = state,
     pdf = waive(view.app.pdfDocument);
   const native = await pdf.getPageLabels();
-  if (!parent.open || doc.querySelector('.mt-folios')) return;
+  if (state.closed || (parent && !parent.open) || doc.querySelector('.mt-folios')) return;
   const labels = Array.from(
     { length: pdf.numPages },
     (_, i) => native?.[i] ?? view.view._pageLabels?.[i] ?? String(i + 1)
@@ -112,7 +112,7 @@ export async function editLabels(state, view, source, parent) {
     try {
       await writeOutlineInPlace(state, source, [], labels.length, { pageLabels: labels });
       dialog.close();
-      parent.close();
+      parent?.close();
       await refreshAttachmentOutline(state.reader._item.id);
     } catch (e) {
       if (!dialog.open) state.error(e);

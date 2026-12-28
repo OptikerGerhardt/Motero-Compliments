@@ -15,10 +15,14 @@ nicht automatisch verifiziert.
 
 ## Tags in der Bibliothek
 
-Mit **Tag-Baum** über der Tagliste öffnest du die hierarchische Ansicht.
-**Liste** kehrt zu Zoteros Tagliste zurück. Ein Klick auf einen Zweig
-filtert die Einträge der ausgewählten Sammlung einschließlich der Untertags.
-Per Rechtsklick oder **F2** benennst du einen Zweig um. Prüfe vor dem Bestätigen
+Der Tag-Baum ist standardmäßig aktiv. Unter **Einstellungen → Motero Compliments
+→ Bibliothek** wechselst du zur klassischen Liste. Das Filterfeld unten bleibt
+erhalten. Ein Klick auf einen Zweig erfasst alle Untertags. Bei einem
+einzelnen Tag verwendet der Baum Zoteros Tag-Filter.
+
+**Tag umbenennen** (auch **F2**) bearbeitet den vollständigen Pfad.
+**Zweig umbenennen** ändert bei Untertags nur den letzten Teil. Beide
+Befehle aktualisieren alle Unterebenen. Prüfe vor dem Bestätigen
 alle betroffenen Pfade. Das Umbenennen betrifft die **gesamte gewählte
 Bibliothek** und aktualisiert die dortigen PDF-Pins in diesem Profil.
 Bestehende Zielzweige werden nicht zusammengeführt.
@@ -176,15 +180,12 @@ Strg+C-Vorlagen. Bei einer eigenen Vorlage heißt der Menübefehl **Überschrift
   vollständigen Text. Farbige Quick-Tags belegen keinen Pin. Die Pins werden
   lokal im Zotero-Profil pro Bibliothek und Anhang gespeichert.
   Bei einer Textauswahl zuerst die Tags wählen, dann mit einer Farbe markieren.
-  Ein Rechtsklick auf eine vorhandene Annotation öffnet die Palette zum direkten
-  Ändern der Farbe und Tags. Ist die Anmerkungsliste ausgeblendet, zeigt
-  ein Linksklick die Palette mit dem Kommentarfeld. Unter den Quick-Tags
-  stehen die bereits vergebenen Tags als Kacheln. **+ Tag** öffnet die native
-  Eingabe und rückt mit jedem neuen Tag weiter. Jede Zeile hat vier Plätze.
-  Ein langer Name nutzt nur Platz, den kürzere Namen derselben Zeile sparen.
-  Freie Plätze behalten ihre Breite. Nach sechs Zeilen einschließlich der
-  Dokument-Quick-Tags scrollt der Tagbereich. Das Kommentarfeld bleibt
-  darunter erreichbar. Weitere Zotero-Aktionen liegen unter **…**.
+  Neue Highlights sowie Links- und Rechtsklick auf eine einzelne bearbeitbare
+  Markierung öffnen dieselbe Palette. Bereits zugeordnete Tags sind direkt
+  abwählbar. **Tag hinzufügen** öffnet die Eingabe mit Autovervollständigung
+  an Ort und Stelle. Vier Kacheln teilen sich eine Zeile. Nach sechs Zeilen
+  scrollt die Tagliste. Der Kommentar wächst von einer auf vier Zeilen.
+  Über **…** erreichst du **Zur Notiz hinzufügen**.
 
 Zuschnitt und Modi werden lokal pro Bibliothek und Anhang gespeichert.
 Lesezeichen sind normale Zotero-Notizannotationen mit `Bookmark ·` bzw.
@@ -202,7 +203,9 @@ große Seiten kann man manuell herauszoomen.
 
 ## Gedruckte Buchseiten in der PDF speichern
 
-Wähle **Gliederung → + → Seitenzahlen…** vor dem Hinzufügen neuer Einträge.
+Klicke oben auf den Seitenzähler neben dem Eingabefeld oder auf das
+Zahnrad im Tab **Miniaturansichten**. Alternativ wähle **Gliederung → + →
+Seitenzahlen…** vor dem Hinzufügen neuer Einträge.
 **Automatisch erkennen** sucht in der Textschicht am oberen und unteren Rand
 nach zusammenhängenden Zahlenfolgen. Ohne verwertbare Textschicht trägst
 du Bereiche manuell ein. Die Erkennung lässt manuell festgelegte Bereiche
@@ -254,8 +257,9 @@ Notizen bleiben mit demselben Anhang verknüpft.
 Ein **Rechtsklick auf einen Gliederungseintrag** öffnet die Befehle für Titel,
 Ebene und Löschen. Mit **Strg+Klick** (macOS **⌘+Klick**) wählst du mehrere aus,
 mit **Strg+Umschalt+Klick** einen Bereich. Für mehrere Einträge kannst du die
-Ebene ändern oder alle ausgewählten Einträge löschen. Nicht ausgewählte
-Unterpunkte bleiben erhalten. Bestätigte Änderungen werden in die PDF geschrieben.
+Ebene ändern oder alle ausgewählten Einträge löschen. Beim Löschen einer
+eingeklappten Überschrift werden alle Unterpunkte mitgelöscht. Bei einer
+ausgeklappten Überschrift bleiben nicht ausgewählte Unterpunkte erhalten. Bestätigte Änderungen werden in die PDF geschrieben.
 
 Mit **PDF-Kopie speichern…** kannst du weiterhin eine separate Datei exportieren.
 Die Zotero-Annotationen bleiben am bestehenden Anhang.

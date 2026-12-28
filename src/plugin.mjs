@@ -1,7 +1,7 @@
 import { libraryTags } from './library-tags.mjs';
 let removeTree;
 import { initializeWords, learnCachedText } from './dictionaries.mjs';
-import { appendPin, selectionTags, syncPalette } from './annotation-palette.mjs';
+import { appendPin, selectionTags, syncPalette, watchCreated, clearPalette } from './annotation-palette.mjs';
 import { colors } from './colors.mjs';
 import { settings, preferenceKey, pageBookmarks, bookmarkAnnotation, SerialQueue } from './core.mjs';
 import { PDFView } from './pdf.mjs';
@@ -43,6 +43,7 @@ export class ReaderState {
     this.removeCopy = listenForCopy(this, doc.defaultView);
     this.removeOutlineMenu = listenForOutline(this);
     this.ui = new ReaderUI(this);
+    this.restoreCreated=watchCreated(this);
     this.discover();
   }
   discover() {
@@ -213,6 +214,7 @@ export class ReaderState {
     this.doc.defaultView.clearTimeout(this.errorTimer); this.status?.remove();
     this.removeCopy();
     this.removeOutlineMenu();
+    this.restoreCreated?.(); clearPalette(this);
     if (this.doc.querySelector('.motero-palette')) this.internal.closeContextMenu();
     for (const row of this.doc.querySelectorAll('.motero-quick-tags,[data-mt-extra]')) row.remove();
     for (const node of this.doc.querySelectorAll('[data-mt-edit]')) node.removeAttribute('data-mt-edit');

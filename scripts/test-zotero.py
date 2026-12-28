@@ -74,6 +74,7 @@ def main():
     parser.add_argument('binary', type=Path)
     parser.add_argument('--upgrade-from', type=Path, help='Install an older XPI and test Zotero\'s published update feed first')
     parser.add_argument('--ca-cert', type=Path, action='append', default=[], help='Import a trusted local CA into the disposable profile only')
+    parser.add_argument('--windowed', action='store_true', help='Use a test display instead of Gecko headless rendering')
     parser.add_argument('--rich-pdf', action='store_true', help='Use 64 synthetic pages with image soft masks')
     parser.add_argument('--pages', type=int, choices=(64, 500, 2000), help='Synthetic long PDF size')
     parser.add_argument('--performance', action='store_true', help='Measure synthetic PDF viewer work without taking screenshots')
@@ -134,8 +135,10 @@ def main():
                 '-t', 'C,,', '-i', str(cert.resolve())], check=True)
     result = runtime / "result.json"
     env = {**os.environ, "MOZ_HEADLESS": "1", "XDG_CACHE_HOME": str(runtime / "cache")}
+    if args.windowed:
+        env.pop("MOZ_HEADLESS", None)
     log = (runtime / "zotero.log").open("w")
-    proc = subprocess.Popen([str(binary), "-headless", "-no-remote", "-profile", str(profile),
+    proc = subprocess.Popen([str(binary), *([] if args.windowed else ["-headless"]), "-no-remote", "-profile", str(profile),
         "-datadir", str(data), "-debug-text"], stdout=log, stderr=subprocess.STDOUT, env=env,
         start_new_session=True)
     print(f"Isolated runtime: {runtime}", flush=True)

@@ -46,11 +46,12 @@ function editTree(nodes, edit) {
   }
   const picked = new Map();
   let i = 0;
+  const clean = text => (text || '').replace(/\0/g, '').normalize();
   function verify(rows, depth) {
     for (const { node, children } of rows) {
       const expected = edit.rows[i++];
-      if (!expected || expected.title !== node.title || expected.level !== depth
-        || (Number.isInteger(node.pageIndex) && expected.pageIndex !== node.pageIndex)) {
+      if (!expected || clean(expected.title) !== clean(node.title) || expected.level !== depth
+        || (Number.isInteger(node.pageIndex) && Number.isInteger(expected.pageIndex) && expected.pageIndex !== node.pageIndex)) {
         throw Error('The PDF outline changed. Reopen the PDF.');
       }
       if (expected.selected) picked.set(node, node.depth - depth);
@@ -85,7 +86,8 @@ function editTree(nodes, edit) {
     }
   }
   move(nodes, 1);
-  return result;
+  // A hidden single wrapper has no selectable row of its own.
+  return edit.remove && picked.size === edit.rows.length ? [] : result;
 }
 
 export async function appendOutline(bytes, entries, { inPlace = false, pageCount, edit } = {}) {

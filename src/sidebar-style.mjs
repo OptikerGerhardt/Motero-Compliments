@@ -5,13 +5,19 @@ export const SIDEBAR_CSS = `
 #moteroTagsView .mt-unpin{width:18px;height:20px;color:var(--fill-secondary)}
 .mt-colors{display:flex;padding-inline:8px;gap:2px;justify-content:space-between}
 .mt-colors button{height:24px;flex:1}
-.mt-colors button[aria-pressed=true]{background:var(--fill-quaternary)!important}
+.mt-colors button[aria-pressed=true]{background:var(--fill-quarternary)!important}
 .mt-colors button:disabled{opacity:.55}
 #annotationsView .selector{order:-1;border-top:none!important;border-bottom:var(--material-panedivider);flex:none}
-.mt-lower .mt-switches{display:flex;gap:2px;min-width:0}
-.mt-lower .mt-switches button[aria-selected=true]{background:var(--fill-quaternary)}
-.mt-lower .mt-switches button{cursor:grab;height:23px}
-.mt-lower .mt-switches svg{width:18px;height:18px}
+.mt-lower .mt-switches{display:flex;gap:1px;min-width:0;flex:1}
+#sidebarContainer :is(.sidebar-toolbar .start,.mt-switches) button[role=tab]{box-sizing:border-box;display:grid;place-items:center;width:26px;height:26px;flex:none;color:var(--fill-secondary)!important;opacity:1;pointer-events:auto!important;padding:0;cursor:grab;border-radius:4px}
+#sidebarContainer :is(.sidebar-toolbar .start,.mt-switches) button[role=tab] svg{width:20px;height:20px;pointer-events:none}
+#sidebarContainer :is(.sidebar-toolbar .start,.mt-switches) button[role=tab]:hover{background:var(--fill-quinary)!important}
+#sidebarContainer :is(.sidebar-toolbar .start,.mt-switches) button[role=tab][aria-selected=true]{background:var(--fill-quarternary)!important}
+#sidebarContainer :is(.sidebar-toolbar .start,.mt-switches) button[role=tab][aria-selected=true]:hover{background:var(--fill-tertiary)!important}
+#annotationsView .selector .colors{align-items:center;padding-bottom:3px}
+#annotationsView .selector .colors .color svg{width:16px;height:16px}
+.mt-lower>button{flex:none;width:24px;padding:2px}
+#sidebarContainer .mt-lower .mt-switches button[role=tab]{flex-shrink:1;min-width:20px}
 
 .annotation-popup:has([data-mt-edit]){width:min(292px,94vw)!important;max-height:88vh;overflow:auto}
 .annotation-popup .preview[data-mt-edit]{display:flex;flex-direction:column;padding:7px;gap:4px}
@@ -39,22 +45,22 @@ export const SIDEBAR_CSS = `
 #sidebarContainer .sidebar-toolbar .start { gap:1px }
 #sidebarContainer .sidebar-toolbar .start button.mt-secondary { display:none!important }
 #sidebarContainer .sidebar-toolbar .start button[aria-selected=false].active:not(:hover) { background:transparent }
-#sidebarContainer .sidebar-toolbar .start button[aria-selected=true] { background:var(--fill-quaternary) }
+#sidebarContainer .sidebar-toolbar .start button[aria-selected=true] { background:var(--fill-quarternary) }
 .mt-tags-open .sidebar-toolbar .end, .mt-tags-open #sidebarContent>.viewWrapper,
 #moteroTagsView,.mt-divider,.mt-lower,body:has(#viewMoteroTags) #selector .tags { display:none!important }
 body:has(#viewMoteroTags) #selector:not(:has(.colors,.authors)) { display:none }
 .mt-tags-open #sidebarContent>#moteroTagsView { display:flex!important }
-#sidebarContent.mt-dual { display:grid;position:relative;grid-template-rows:minmax(0,calc(var(--mt-ratio) - 16px)) 7px 25px minmax(0,1fr);grid-template-columns:100%;overflow:hidden }
+#sidebarContent.mt-dual { display:grid;position:relative;grid-template-rows:minmax(0,calc(var(--mt-ratio) - 16px)) 7px 28px minmax(0,1fr);grid-template-columns:100%;overflow:hidden }
 #sidebarContent.mt-dual>.viewWrapper:not([data-mt-pane]) { display:none!important }
 #sidebarContent.mt-dual>.viewWrapper[data-mt-pane] { display:block!important;grid-column:1;min-height:0;overflow:auto;height:100%;box-sizing:border-box }
 #sidebarContent.mt-dual>:is(#annotationsView,#moteroBookmarksView,#moteroTagsView)[data-mt-pane] { display:flex!important }
 #sidebarContent.mt-dual>[data-mt-pane=top] { grid-row:1 }
 #sidebarContent.mt-dual>[data-mt-pane=bottom] { grid-row:4 }
 #sidebarContent.mt-dual>.mt-divider { display:block!important;grid-row:2;cursor:row-resize;position:relative;touch-action:none;outline-offset:-1px }
-.mt-divider:before,.mt-divider:after { content:'';position:absolute;inset:3px 0;background:var(--fill-quaternary) }
+.mt-divider:before,.mt-divider:after { content:'';position:absolute;inset:3px 0;background:var(--fill-quarternary) }
 .mt-divider:after { inset:2px calc(50% - 13px);border-radius:3px;background:var(--fill-tertiary) }
 .mt-divider:hover:after,.mt-divider:focus-visible:after { background:var(--accent-blue) }
-#sidebarContent.mt-dual>.mt-lower { display:flex!important;grid-row:3;align-items:center;justify-content:space-between;padding-inline:8px;min-width:0 }
+#sidebarContent.mt-dual>.mt-lower { display:flex!important;grid-row:3;align-items:center;justify-content:flex-start;padding-inline:6px;min-width:0 }
 .mt-lower button,#moteroTagsView button { background:transparent;color:inherit;font:inherit;display:flex;align-items:center;justify-content:center;min-width:0;padding:0;border:0;border-radius:4px;box-sizing:border-box }
 .mt-lower button { gap:6px;font-weight:500;touch-action:none;padding:2px 4px }
 .mt-lower button:first-child { cursor:grab }
@@ -77,7 +83,7 @@ body:has(#viewMoteroTags) #selector:not(:has(.colors,.authors)) { display:none }
 .mt-field { min-width:0;flex:1;position:relative }
 .mt-field .motero-completion { inset:0 6px!important;width:auto!important;height:auto!important;gap:0;justify-content:flex-start }
 .mt-field .motero-completion span { flex:none;margin:0;padding:0 }
-.mt-field input { width:100%;min-width:0;box-sizing:border-box;font:inherit;color:inherit;background:var(--material-background);border:1px solid var(--fill-quaternary);border-radius:5px;height:24px;padding:0 6px;user-select:text }
+.mt-field input { width:100%;min-width:0;box-sizing:border-box;font:inherit;color:inherit;background:var(--material-background);border:1px solid var(--fill-quarternary);border-radius:5px;height:24px;padding:0 6px;user-select:text }
 #moteroTagsView .mt-reset { justify-content:start;margin:1px 9px 5px;padding:3px 5px;gap:4px;background:var(--fill-quinary);color:var(--accent-blue) }
 #moteroTagsView .mt-reset[hidden] { display:none }
 #moteroTagsView .mt-reset span,.mt-name span { text-overflow:ellipsis;white-space:nowrap;overflow:hidden }

@@ -1,3 +1,4 @@
+import { watchPalette } from './annotation-palette.mjs';
 import { learnWords } from './dictionaries.mjs';
 import { constrainReadingFrame, sideNotes } from './crop-policy.mjs';
 import { buildReadingModel, buildReadingProfiles, getReadingFit, getReadingSamples,
@@ -22,6 +23,18 @@ export function spreadSize(samples) {
   return { width: dimension('width'), height: dimension('height') };
 }
 
+// Expand paper, not the text. Leave omitted side columns outside the
+// measured frame even when this prevents reaching the target width.
+export function standardFrame(bounds, target, excluded = []) {
+  const [left, top, right, bottom] = bounds;
+  if (!(target > right-left)) return bounds;
+  const min = excluded.some(r=>r[2] <= left+.004) ? left : 0;
+  const max = excluded.some(r=>r[0] >= right-.004) ? right : 1;
+  const width = Math.min(max-min, target);
+  const x = Math.max(min, Math.min(max-width, (left+right-width)/2));
+  return [x,top,x+width,bottom];
+}
+
 // Motero Reader beta 351, reader-bookmark.mjs::bookmarkFlagRect.
 // Use the cropped paper as the local viewport on Desktop.
 export function flagSize(scale, width, height) {
@@ -40,13 +53,13 @@ export function overviewSize(samples) {
   return { width: typical('width'), height: typical('height') };
 }
 
-export function overviewFrame(b, w, h, size, reveal) {
+export function overviewFrame(b, w, h, size, reveal, preserveWidth=false) {
   function expand(lo, hi, target) {
     const width = Math.min(1, Math.max(hi - lo, target));
     const start = Math.max(0, Math.min(1 - width, (lo + hi - width) / 2));
     return [start, start + width];
   }
-  const [left,right] = expand(b[0], b[2], size.width / w * reveal);
+  const [left,right] = expand(b[0], b[2], preserveWidth ? 0 : size.width / w * reveal);
   const [top,bottom] = expand(b[1], b[3], size.height / h * reveal);
   const width = (right-left)*w, height = (bottom-top)*h;
   const zoom = Math.min(1, size.width/width, size.height/height);
@@ -131,7 +144,7 @@ export class Analysis {
     return page;
   }
   policyKey(options) {
-    return `${options.includeMarginalia}:${options.includeReferences}`;
+    return `width1:${options.includeMarginalia}:${options.includeReferences}`;
   }
   async buildProfile(options, keepGoing) {
     const renderer = this.start();
@@ -149,7 +162,12 @@ export class Analysis {
       frames.push({ index: page.index, bounds, kind: readingPageKind(page.lines, bounds) });
     }
     if (!stillCurrent()) return null;
-    return { key: this.policyKey(options), model, profiles: buildReadingProfiles(frames) };
+    const profiles = buildReadingProfiles(frames);
+    const sizes = samples.map(page => {
+      const b = profiles.profiles[page.index%2] || profiles.profiles.find(Boolean);
+      return { index:page.index, width:b && page.viewport?.width*(b[2]-b[0]) };
+    }).filter(s=>s.width>0);
+    return { key: this.policyKey(options), model, profiles, width:spreadSize(sizes).width };
   }
   async bounds(index, options, background = false) {
     const renderer = this.start();
@@ -190,7 +208,8 @@ export class Analysis {
         }
       }
     }
-    const stable = constrainReadingFrame(bounds, resolved, omitted, false);
+    const stable = standardFrame(constrainReadingFrame(bounds, resolved, omitted, false),
+      profile.width / page.viewport?.width, omitted);
     this.cache.remember(cacheKey, stable);
     return stable;
   }
@@ -218,6 +237,7 @@ export class PDFView {
     this.app = waive(this.win.PDFViewerApplication);
     this.viewer = waive(this.app.pdfViewer);
     this.labels = new Map();
+    this.restorePalette=watchPalette(state,view);
     if (view === waive(state.internal._primaryView)) {
       this.loadPrintedLabels().catch(error => { if (!this.closed) Zotero.logError(error); });
     }
@@ -258,6 +278,20 @@ export class PDFView {
     this.corners = new Map();
     this.dirty = new Set();
     this.noteHooks = new Map();
+    // Ignore the backing note only for pointer hit testing. Zotero still
+    // owns the original PDF position and its annotation list.
+    const original = view.getSelectableAnnotations;
+    if (typeof original === 'function') {
+      const hook = drawingHook(state.reader._iframeWindow, position => {
+        const hits = original.call(view,waive(position));
+        if (this.closed || !state.bookmarksEnabled || !hits?.length) return hits;
+        for (let i=hits.length-1;i>=0;i--)
+          if (isReaderBookmark(hits[i])) hits.splice(i,1);
+        return hits;
+      });
+      view.getSelectableAnnotations=hook;
+      this.restoreHitTest=()=>{ if (waive(view.getSelectableAnnotations)===waive(hook)) view.getSelectableAnnotations=original; };
+    }
     this.generation = 0;
     this.nextPage = 0; this.autoFit = true; this.warmQueue = []; this.warmWorkers = 0; this.preparationErrors = new Set();
     this.style = this.win.document.createElement('style');
@@ -275,6 +309,9 @@ export class PDFView {
       });
     }
     this.on('scalechanging', () => {
+      for (const badge of this.labels.values()) badge.remove();
+      this.labels.clear();
+      for (const corner of this.corners.values()) corner.style.visibility='hidden';
       if (this.viewer.scrollMode === 2) this.gridOrigin ??= this.viewer.currentPageNumber - 1;
       if (!this.settingScale && this.state.options.mode !== 'off') {
         this.autoFit = ['page-width', 'auto'].includes(this.viewer.currentScaleValue);
@@ -286,6 +323,13 @@ export class PDFView {
     this.on('pagechanging', () => { this.notePagesDirty = true; this.schedule(); state.updateButtons(); });
     this.scroll = () => {
       this.lastScroll = this.win.performance.now();
+      if (!this.scrollFrame && this.overview) this.scrollFrame = this.win.requestAnimationFrame(() => {
+        this.scrollFrame = null;
+        if (this.closed || this.rescale || !this.overview) return;
+        const visible = visiblePageIndexes(this.viewer);
+        this.updateBookmarks(visible);
+        this.numberPages(visible);
+      });
       if (this.state.options.mode !== 'off' || this.overview) this.schedule();
     };
     this.viewer.container.addEventListener('scroll', this.scroll);
@@ -398,6 +442,8 @@ export class PDFView {
       div.removeAttribute('data-motero-crop');
     }
     this.saved.clear();
+    this.gridSize = null;
+    this.standard = null;
     this.resetFrames = false;
     this.rescale = false;
   }
@@ -563,6 +609,7 @@ export class PDFView {
         }
         this.prepareAhead(current);
       }
+      if (mode === 'off') this.rescale = false;
       if (this.gridOrigin != null) {
         const page = this.viewer.getPageView(this.gridOrigin)?.div;
         this.gridOrigin = null;
@@ -612,14 +659,20 @@ export class PDFView {
     if (!this.layout) this.layout = waive(this.analysis.content().installLayout());
     host.setAttribute('data-motero-cropping', '');
     const wrapped = this.viewer.scrollMode === 2 && !this.viewer.spreadMode;
-    if (wrapped && (this.rescale || !this.gridSize || this.gridPreview !== this.preview)) {
+    if (this.preview && (this.rescale || !this.standard || this.gridPreview !== this.preview || !!this.gridSize !== wrapped)) {
       this.gridPreview = this.preview;
-      this.gridSize = overviewSize(getReadingSamples(this.viewer.pagesCount).map(i => {
+      const samples = getReadingSamples(this.viewer.pagesCount).map(i => {
         const page = this.viewer.getPageView(i);
         const b = this.state.options.mode === 'manual' ? this.displayed(i, page)
           : rotateReadingBounds(this.preview[i % 2], this.viewer.pagesRotation || 0);
-        return { width: page.viewport.width * (b[2]-b[0]), height: page.viewport.height * (b[3]-b[1]) };
-      }));
+        return { index:i, width: page.viewport.width * (b[2]-b[0]), height: page.viewport.height * (b[3]-b[1]) };
+      });
+      this.standard = spreadSize(samples);
+      if (wrapped) {
+        this.gridSize = overviewSize(samples);
+        // Keep explicit odd/even manual frames on their existing grid.
+        if (this.state.options.mode === 'automatic') this.gridSize.width = this.standard.width;
+      }
       this.rescale = true;
     }
     if (!wrapped) this.gridSize = null;
@@ -637,8 +690,10 @@ export class PDFView {
       const { div, viewport } = page;
       let b = this.displayed(index, page);
       const { width: w, height: h } = viewport;
+      if (this.state.options.mode === 'automatic' && !this.bounds.has(index) && this.standard)
+        b = standardFrame(b,this.standard.width/w);
       const grid = this.gridSize && (this.viewer.currentScale<.6 || this.gridSize.width*2+16<=this.viewer.container.clientWidth) && overviewFrame(b, w, h, this.gridSize,
-        this.state.options.mode === 'manual' ? 0 : Math.min(1, this.viewer.container.clientHeight / this.gridSize.height));
+        this.state.options.mode === 'manual' ? 0 : Math.min(1, this.viewer.container.clientHeight / this.gridSize.height),this.bounds.has(index));
       if (grid) b = grid.bounds;
       const trims = [b[1] * h, (1 - b[2]) * w, (1 - b[3]) * h, b[0] * w];
       const signature = [...trims, grid?.zoom, grid?.dx, grid?.dy].join(' ');
@@ -684,11 +739,15 @@ export class PDFView {
         badge=this.win.document.createElement('span');
         badge.className='mt-folio';container.append(badge);this.labels.set(index,badge);
       }
-      const [,right,bottom,left]=this.saved.get(div)?.trims || [0,0,0,0];
+      const [top,right,bottom,left]=this.saved.get(div)?.trims || [0,0,0,0];
       const rect=div.getBoundingClientRect(), zoom=Number(div.style.zoom)||1;
       const center=(rect.left+rect.right+(left-right)*zoom)/2;
-      badge.style.top=Math.round(rect.bottom-bottom*zoom-frame.top+container.scrollTop)+'px';
-      badge.style.left=Math.round(center-frame.left+container.scrollLeft)+'px';
+      const width = Math.min(70,Math.floor(rect.width-(left+right)*zoom)-4);
+      badge.hidden = width < 16 || rect.height-(top+bottom)*zoom < 17;
+      if (badge.hidden) continue;
+      badge.style.width=width+'px';
+      badge.style.top=Math.round(rect.bottom-bottom*zoom-frame.top+container.scrollTop-15)+'px';
+      badge.style.left=Math.round(center-frame.left+container.scrollLeft-width/2)+'px';
       const text=this.view._pageLabels?.[index] || String(index+1);
       if(badge.textContent!==text)badge.textContent=text;
     }
@@ -732,6 +791,7 @@ export class PDFView {
       }
       const [top, right, bottom, left] = this.saved.get(div)?.trims || [0, 0, 0, 0];
       const { width, height, inset } = flagSize(viewport.scale, viewport.width - left - right, viewport.height - top - bottom);
+      corner.style.visibility='';
       const marks = bookmarks.get(index) || [];
       const color = marks[0]?.color || '#000000';
       const disabled = !this.state.canEdit() || marks.some(a => a.readOnly || a.isExternal);
@@ -757,8 +817,9 @@ export class PDFView {
     this.notePagesLength = native?.length;
     this.noteSignature = signature;
     const current = new Set(Array.from(native || [], waive));
-    for (const [page, { original, hook, own }] of this.noteHooks) {
+    for (const [page, { original, hook, own, restoreSelection }] of this.noteHooks) {
       if (current.has(page) && bookmarks.has(page.pageIndex)) continue;
+      restoreSelection?.();
       if (waive(page._pushNote) === waive(hook)) {
         if (own) page._pushNote = original; else delete page._pushNote;
       }
@@ -784,7 +845,18 @@ export class PDFView {
       if (this.closed || !isReaderBookmark(mark)) original.call(page, waive(items), mark);
     });
     page._pushNote = hook;
-    this.noteHooks.set(page, { original, hook, own });
+    let restoreSelection;
+    const outlines = page._pushSelectedOutlines;
+    if (typeof outlines==='function') {
+      const draw = drawingHook(this.state.reader._iframeWindow,(items,annotations)=>{
+        const list=waive(annotations).slice();
+        for (let i=list.length-1;i>=0;i--) if (isReaderBookmark(list[i])) list.splice(i,1);
+        outlines.call(page,waive(items),list);
+      });
+      page._pushSelectedOutlines=draw;
+      restoreSelection=()=>{if (waive(page._pushSelectedOutlines)===waive(draw)) page._pushSelectedOutlines=outlines;};
+    }
+    this.noteHooks.set(page, { original, hook, own, restoreSelection });
     if (redraw) page.render();
   }
   fit() {
@@ -828,6 +900,8 @@ export class PDFView {
     this.win.clearTimeout(this.warmTimer);
     this.activePaper?.removeAttribute('data-motero-current');
     this.removeCopy?.();
+    this.restorePalette?.();
+    this.restoreHitTest?.();
     this.analysis.destroy(); this.resize.disconnect();
     this.clearCrops();
     this.viewer.container.removeEventListener('scroll', this.scroll);
@@ -837,7 +911,8 @@ export class PDFView {
     for (const [name, fn] of this.busHandlers) this.app.eventBus.off(name, fn);
     for (const corner of this.corners.values()) corner.remove();
     this.corners.clear();
-    for (const [page, { original, hook, own }] of this.noteHooks) {
+    for (const [page, { original, hook, own, restoreSelection }] of this.noteHooks) {
+      restoreSelection?.();
       if (waive(page._pushNote) !== waive(hook)) continue; // Another extension now owns it.
       if (own) page._pushNote = original; else delete page._pushNote;
       if (!this.view._destroyed) page.render();

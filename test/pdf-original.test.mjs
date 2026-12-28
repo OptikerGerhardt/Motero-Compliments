@@ -144,3 +144,13 @@ test('manual spread frames reach distant pages synchronously, including rotation
   assert.equal(view.saved.get(pages[598].div).trims[0], 40);
   assert.equal(view.saved.get(pages[599].div).trims[3], 10);
 });
+
+test('Chapter frames gain surrounding paper while excluded columns and wide pages stay untouched', async () => {
+  const {standardFrame}=await import('../src/pdf.mjs');
+  const chapter=[.375,.1,.625,.9];
+  assert.deepEqual(standardFrame(chapter,.75),[.125,.1,.875,.9]);
+  assert.deepEqual(standardFrame(chapter,.5,[[.2,0,.3,1]]),[.375,.1,.875,.9]);
+  assert.deepEqual(standardFrame(chapter,.75,[[0,0,.2,1],[.8,0,1,1]]),chapter);
+  const wide=[0,.1,1,.8];
+  assert.equal(standardFrame(wide,.75),wide);
+});

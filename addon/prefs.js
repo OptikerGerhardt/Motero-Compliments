@@ -14,3 +14,4 @@ pref("extensions.moteroCompliments.dict.copy", true);
 pref("extensions.moteroCompliments.enableRSVP", true);
 pref("extensions.moteroCompliments.enableBookmarks", true);
 pref("extensions.moteroCompliments.bookmarkDate", "local");
+pref("extensions.moteroCompliments.libraryTree", true);

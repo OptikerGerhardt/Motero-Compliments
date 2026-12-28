@@ -1,11 +1,16 @@
 import { buildTree, displayName, visibleTags } from './tag-tree.mjs';
-import { suggest } from './tag-completion.mjs';
+import { icon } from './icons.mjs';
 
-export function renamePlan(names, path, label) {
+export function renamePlan(names, path, label, full = false) {
   label = label.trim().normalize('NFC');
-  if (!label || label.includes('/') || label.startsWith('#')) return null;
+  if (
+    !label ||
+    (!full && label.includes('/')) ||
+    label.split('/').some((s) => !s.trim() || s.startsWith('#'))
+  )
+    return null;
   const old = path.split('/').at(-1);
-  const target = path.slice(0, -old.length) + label;
+  const target = full ? label : path.slice(0, -old.length) + label;
   const plan = [];
   for (const name of names) {
     const clean = displayName(name);
@@ -17,6 +22,7 @@ export function renamePlan(names, path, label) {
   if (
     [...occupied].some((name) => name.startsWith(target.toLowerCase() + '/')) ||
     occupied.has(target.toLowerCase()) ||
+    target.startsWith(path + '/') ||
     target === path ||
     !plan.length ||
     plan.some(([, dest]) => dest.length > 255 || occupied.has(displayName(dest).toLowerCase()))
@@ -38,13 +44,18 @@ function updatePins(library, old, name) {
   }
 }
 
+// Zotero 10 stores the query on the React state, 11 also exposes a getter.
+function filterText(selector) {
+  return selector?.searchString ?? selector?.state?.searchString ?? '';
+}
+
 class LibraryTree {
   constructor(win, host, t) {
     this.win = win;
     this.host = host;
     this.t = t;
     this.closed = new Set();
-    this.names = [];
+
     this.token = 0;
     this.el = (parent, tag, text, css = '') => {
       const node = win.document.createElementNS('http://www.w3.org/1999/xhtml', tag);
@@ -60,7 +71,16 @@ class LibraryTree {
       'display:flex;flex-direction:column;min-height:0;color:inherit;font:inherit'
     );
     this.root.id = 'motero-library-tree';
-    host.before(this.root);
+    host.querySelector('.tag-selector-filter-pane').before(this.root);
+    this.el(
+      this.root,
+      'style',
+      `
+      .tag-selector:has(>#motero-library-tree)>:not(#motero-library-tree,.tag-selector-filter-pane){display:none!important}
+      #motero-library-tree button:hover{background:var(--fill-quinary,#8882)}
+    `
+    );
+    this.root.style.flex = '1';
     const bar = this.el(this.root, 'div', null, 'display:flex;gap:3px;padding:3px 6px;align-items:center');
     this.button = (parent, label, fn) => {
       const b = this.el(
@@ -74,62 +94,63 @@ class LibraryTree {
       b.addEventListener('click', () => Promise.resolve(fn()).catch((e) => win.alert(String(e))));
       return b;
     };
-    this.toggle = this.button(bar, t('Tag-Baum', 'Tag tree'), () => this.switch());
-    const tools = (this.tools = this.el(
-      bar,
-      'div',
-      null,
-      'display:none;align-items:center;min-width:0;gap:2px;flex:1'
-    ));
-    const box = this.el(tools, 'div', null, 'position:relative;min-width:0;flex:1');
-    const input = (this.input = this.el(
-      box,
-      'input',
-      null,
-      'width:100%;min-width:0;box-sizing:border-box;font:inherit;padding:3px'
-    ));
-    input.placeholder = t('Tags suchen', 'Find tags');
-    input.addEventListener('input', () => this.render());
-    this.ghost = suggest(
-      input,
-      () => this.names,
-      (name) => {
-        input.value = name;
-        this.render();
-      }
-    );
+    const tools = bar;
+    tools.style.justifyContent = 'end';
+    this.active = true;
+    this.dirty = true;
     this.sort = this.button(tools, 'A–Z', () => {
       this.frequent = !this.frequent;
       this.sort.textContent = this.frequent ? '9–1' : 'A–Z';
       this.build();
     });
-    this.fold = this.button(tools, '⇈', () => {
+    this.fold = this.button(tools, '', () => {
       if (!this.model) return;
       const close = this.model.branches.some((k) => !this.closed.has(k));
       this.closed = new Set(close ? this.model.branches : []);
-      input.value = '';
+
       this.render();
     });
+    this.sort.style.cssText +=
+      ';font-size:11px;width:30px;font-weight:400;color:var(--fill-secondary);padding:0;text-align:center';
+    this.fold.style.cssText += ';width:24px;height:24px;padding:0';
     this.fold.title = t('Alle ein-/ausklappen', 'Collapse or expand all');
     this.list = this.el(this.root, 'div', null, 'overflow:auto;min-height:0;padding:0 6px');
   }
-  async switch() {
-    this.active = !this.active;
-    this.toggle.textContent = this.active ? this.t('Liste', 'List') : this.t('Tag-Baum', 'Tag tree');
-    this.tools.style.display = this.active ? 'flex' : 'none';
-    this.root.style.flex = this.active ? '1' : 'none';
-    this.list.style.display = this.active ? 'block' : 'none';
-    if (this.active) {
-      this.original = this.host.style.display;
-      this.host.style.display = 'none';
-      await this.load();
-    } else {
-      this.token++;
-      this.host.style.display = this.original;
-      this.list.replaceChildren();
-      await this.clear();
-      this.win.ZoteroPane.tagSelector?.handleResize?.();
-    }
+  openMenu(event, node) {
+    event.preventDefault();
+    event.stopPropagation();
+    const doc = this.win.document;
+    const selector = this.win.ZoteroPane.tagSelector;
+    const native = doc.getElementById('tag-menu');
+    const menu = doc.createXULElement('menupopup');
+    menu.id = 'mt-tag-menu';
+    native.after(menu);
+    const library = this.library;
+    const add = (id, command, virtual = false) => {
+      const item = doc.createXULElement('menuitem');
+      item.id = 'mt-' + id;
+      item.label =
+        id === 'rename-branch'
+          ? this.t('Zweig umbenennen…', 'Rename Branch…')
+          : native.querySelector('#' + id).label;
+      item.disabled =
+        !Zotero.Libraries.get(library)?.editable ||
+        selector.state?.viewOnly ||
+        (!virtual && !node.exact.length);
+      item.addEventListener('command', (e) => {
+        if (!this.active || library !== this.library || selector.libraryID !== library) return;
+        selector.contextTag = { name: node.exact[0] || node.path };
+        Promise.resolve(command(e)).catch((error) => this.win.alert(String(error)));
+      });
+      menu.append(item);
+    };
+    add('assign-color-tag', () => selector.openColorPickerWindow());
+    add('rename-tag', () => this.rename(node), true);
+    if (node.path.includes('/')) add('rename-branch', () => this.rename(node, true), true);
+    add('split-tag', (e) => selector.openTagSplitterWindow(e));
+    add('delete-tag', () => selector.openDeletePrompt());
+    menu.addEventListener('popuphidden', () => this.win.setTimeout(() => menu.remove(), 0), { once: true });
+    menu.openPopupAtScreen(event.screenX + 1, event.screenY + 1, true);
   }
   async clear() {
     if (
@@ -143,6 +164,11 @@ class LibraryTree {
   }
   async filter(node) {
     if (this.view.collectionTreeRows.length !== 1 || !this.view.collectionTreeRows.includes(this.row)) return;
+    if (!this.applied && node.exact.length === 1 && !node.children.length) {
+      this.win.ZoteroPane.tagSelector.handleTagSelected(node.exact[0]);
+      this.render();
+      return;
+    }
     if (this.row.advancedSearch && this.row.advancedSearch !== this.applied)
       throw Error(this.t('Erweiterte Suche zuerst schließen', 'Close advanced search first'));
     if (this.path === node.path) await this.clear();
@@ -165,14 +191,18 @@ class LibraryTree {
     }
     this.render();
   }
-  async rename(node) {
+  async rename(node, branch = false) {
     const { win, t, library } = this;
     if (!Zotero.Libraries.get(library)?.editable || this.busy) return;
-    const label = win.prompt(t('Zweig umbenennen', 'Rename branch'), node.label);
-    if (!label || label === node.label) return;
+    const value = branch ? node.label : node.path;
+    const label = win.prompt(
+      branch ? t('Zweig umbenennen', 'Rename Branch') : t('Tag umbenennen', 'Rename Tag'),
+      value
+    );
+    if (!label || label === value) return;
     const names = await this.allNames(library);
     if (!this.active || this.library !== library || this.busy) return;
-    const plan = renamePlan(names, node.path, label);
+    const plan = renamePlan(names, node.path, label, !branch);
     if (!plan)
       return win.alert(
         t(
@@ -191,7 +221,10 @@ class LibraryTree {
     const done = [];
     try {
       await this.clear();
-      if (JSON.stringify(renamePlan(await this.allNames(library), node.path, label)) !== JSON.stringify(plan))
+      if (
+        JSON.stringify(renamePlan(await this.allNames(library), node.path, label, !branch)) !==
+        JSON.stringify(plan)
+      )
         throw Error(t('Tags wurden geändert.', 'Tags have changed.'));
       for (const [a, b] of plan) {
         if (!Zotero.Libraries.get(library)?.editable)
@@ -235,21 +268,23 @@ class LibraryTree {
     this.context = this.scope(rows);
     if (!library || rows.length !== 1) {
       this.row = null;
-      this.names = [];
+
       this.model = null;
       this.list.textContent = this.t('Eine Sammlung auswählen', 'Select a single collection');
       return;
     }
     if (this.row !== row) {
       this.path = this.applied = null;
-      this.input.value = '';
+
       this.closed.clear();
     }
     this.view = view;
     this.row = row;
     this.library = library;
     if (this.applied && row.advancedSearch !== this.applied) this.path = this.applied = null;
-    const ids = new Set(await row.getSearchResults(false, { unfiltered: !!this.applied }));
+    const ids = new Set(
+      await row.getSearchResults(false, { unfiltered: !!this.applied || !!row.tags?.size })
+    );
     const data = await Zotero.DB.queryAsync(
       'SELECT itemID, name FROM itemTags JOIN tags USING(tagID) JOIN items USING(itemID) WHERE libraryID=?',
       [library]
@@ -267,44 +302,76 @@ class LibraryTree {
   build() {
     this.colors = Zotero.Tags.getColors(this.library);
     this.model = buildTree(this.items || [], this.frequent);
-    this.names = [...this.model.counts.keys()];
+
     this.render();
   }
   render() {
     if (!this.model || !this.active) return;
     const { t } = this;
+    this.query = filterText(this.win.ZoteroPane.tagSelector);
+    const collapsed = this.model.branches.every((k) => this.closed.has(k));
+    this.fold.disabled = !this.model.branches.length;
+    const glyph = icon(this.win.document, collapsed ? 'expand' : 'collapse');
+    glyph.style.cssText = 'width:16px;height:16px';
+    this.fold.replaceChildren(glyph);
+    this.fold.title = collapsed ? t('Alle ausklappen', 'Expand all') : t('Alle einklappen', 'Collapse all');
+    this.sort.title = this.frequent
+      ? t('Alphabetisch sortieren', 'Sort alphabetically')
+      : t('Nach Häufigkeit sortieren', 'Sort by frequency');
     const frag = this.win.document.createDocumentFragment();
     if (this.path)
       this.button(frag, '×  ' + this.path, async () => {
         await this.clear();
         this.render();
       });
-    for (const { node, depth, expanded } of visibleTags(this.model.tree, this.closed, this.input.value)) {
+    const entries = visibleTags(this.model.tree, this.closed, this.query);
+    const colored = [...this.colors]
+      .sort((a, b) => a[1].position - b[1].position)
+      .filter(([name]) => name.toLowerCase().includes(this.query.toLowerCase()))
+      .map(([name]) => ({
+        depth: 0,
+        colored: true,
+        node: {
+          label: displayName(name),
+          path: displayName(name),
+          count: this.model.counts.get(name) || 0,
+          exact: [name],
+          names: [name],
+          children: []
+        }
+      }));
+    for (const { node, depth, expanded, colored: shortcut } of [...colored, ...entries]) {
+      if (!shortcut && !node.children.length && this.colors.has(node.exact[0])) continue;
       const row = this.el(
         frag,
         'div',
         null,
         'display:flex;align-items:center;padding-inline-start:' + Math.min(76, depth * 11) + 'px'
       );
-      if (node.children.length)
-        this.button(row, expanded ? '⌄' : '›', () => {
+      if (node.children.length) {
+        const arrow = this.button(row, '', () => {
           if (expanded) this.closed.add(node.path);
           else this.closed.delete(node.path);
-          this.input.value = '';
+
           this.render();
-        }).style.width = '20px';
-      else this.el(row, 'span', null, 'width:20px');
+        });
+        const glyph = icon(this.win.document, 'chevron');
+        glyph.style.cssText = 'width:13px;height:16px;transform:rotate(' + (expanded ? 90 : 0) + 'deg)';
+        arrow.style.cssText +=
+          ';display:grid;place-items:center;flex:none;width:18px;height:21px;padding:0;color:var(--fill-secondary)';
+        arrow.setAttribute('aria-expanded', String(expanded));
+        arrow.append(glyph);
+      } else if (!shortcut) this.el(row, 'span', null, 'width:18px');
       const b = this.button(row, node.label, () => this.filter(node));
       b.title = node.path;
       const color = this.colors?.get(node.exact[0])?.color;
       if (color) b.style.borderInlineStart = '3px solid ' + color;
       b.style.cssText += ';flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap';
-      if (node.path === this.path) b.style.color = 'var(--accent-blue, Highlight)';
+      if (node.path === this.path || this.win.ZoteroPane.tagSelector?.selectedTags?.has(node.exact[0]))
+        b.style.color = 'var(--accent-blue, Highlight)';
       const rename = () => this.rename(node).catch((e) => this.win.alert(String(e)));
       b.addEventListener('contextmenu', (e) => {
-        e.preventDefault();
-        e.stopPropagation();
-        rename();
+        this.openMenu(e, node);
       });
       b.addEventListener('keydown', (e) => {
         if (e.key === 'F2') rename();
@@ -317,14 +384,13 @@ class LibraryTree {
       );
     }
     this.list.replaceChildren(frag);
-    this.ghost.refresh();
   }
   destroy() {
     this.token++;
-    this.ghost.dispose();
+
     this.root.remove();
+    this.win.ZoteroPane?.tagSelector?.handleResize?.();
     if (this.active) {
-      this.host.style.display = this.original;
       this.clear().catch(Zotero.logError);
     }
     this.active = false;
@@ -339,13 +405,21 @@ export function libraryTags(t) {
       const host =
         pane?.libraryView?.getElement?.('zotero-tag-selector') ||
         win.document.getElementById('zotero-tag-selector');
-      if (!host?.parentElement) continue;
       let tree = trees.get(win);
-      if (tree?.host !== host) {
+      if (
+        !host?.querySelector('.tag-selector-filter-pane') ||
+        Zotero.Prefs.get('extensions.moteroCompliments.libraryTree', true) === false
+      ) {
+        tree?.destroy();
+        trees.delete(win);
+        continue;
+      }
+      if (tree?.host !== host || !tree.root.isConnected) {
         tree?.destroy();
         tree = new LibraryTree(win, host, t);
         trees.set(win, tree);
       }
+      if (tree.query !== filterText(pane.tagSelector)) tree.render();
       const rows = pane.itemsView?.collectionTreeRows;
       if (
         tree.active &&
@@ -367,7 +441,7 @@ export function libraryTags(t) {
         for (const tree of trees.values()) tree.dirty = true;
       }
     },
-    ['item-tag', 'collection-item', 'tag', 'item'],
+    ['item-tag', 'collection-item', 'tag', 'item', 'setting'],
     'moteroTree'
   );
   const timer = Components.classes['@mozilla.org/timer;1'].createInstance(Components.interfaces.nsITimer);

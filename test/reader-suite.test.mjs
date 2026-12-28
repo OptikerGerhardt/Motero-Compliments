@@ -78,3 +78,12 @@ test('Changing the timestamp format preserves comments, additional tags and high
       assert.equal(bookmarkToggleOff({ ...note, ...override }, 'en-US').delete, false);
   }
 });
+
+test('Full path and branch edits preserve descendants, prefixes and siblings', () => {
+  const names = ['A/B', '#A/B/C', 'A/B2', 'D/B'];
+  assert.deepEqual(renamePlan(names,'A/B','New/B',true),[['A/B','New/B'],['#A/B/C','#New/B/C']]);
+  assert.deepEqual(renamePlan(names,'A/B','Other'),[['A/B','A/Other'],['#A/B/C','#A/Other/C']]);
+  for (const invalid of ['D/B','New//B','A/B/C/D','/B','New/']) {
+    assert.equal(renamePlan(names,'A/B',invalid,true),null);
+  }
+});

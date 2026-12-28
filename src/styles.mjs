@@ -34,7 +34,7 @@ export const READER_CSS = SIDEBAR_CSS + `
 .motero-quick-tags button.motero-color-tag{font-size:19px;line-height:1;text-align:center;color:var(--tag-color);height:30px;flex:0 0 calc(100% / 9);display:grid;place-items:center;border:0;border-radius:6px;padding:0;background:transparent}
 .motero-quick-tags button.motero-color-tag:is(:hover,[aria-pressed=true]){background:var(--fill-quinary);box-shadow:inset 0 -2px var(--tag-color)}
 .context-menu.motero-palette .motero-palette-colors .checked svg{border-radius:3px;outline:2px solid var(--fill-secondary);outline-offset:1px}
-.motero-palette-pointer{position:fixed;z-index:2147483647;width:12px;height:12px;background:var(--material-background);transform:translate(-50%,-50%) rotate(45deg);pointer-events:none;clip-path:polygon(0 0,100% 0,0 100%);box-shadow:inset 1px 1px var(--fill-quaternary)}
+.motero-palette-pointer{position:fixed;z-index:2147483647;width:12px;height:12px;background:var(--material-background);transform:translate(-50%,-50%) rotate(45deg);pointer-events:none;clip-path:polygon(0 0,100% 0,0 100%);box-shadow:inset 1px 1px var(--fill-quarternary)}
 .selection-popup{width:min(292px,90vw);max-width:90vw;gap:4px;padding:6px;border-radius:6px}
 .selection-popup .colors{gap:0;padding:0}
 .selection-popup .colors .color-button{display:grid;place-items:center;flex:1;min-width:0;padding:0;height:30px}
@@ -56,10 +56,34 @@ export const READER_CSS = SIDEBAR_CSS + `
 .motero-pin-row:has(> :nth-child(2):last-child){grid-template-columns:repeat(2,minmax(18%,auto)) repeat(2,var(--slot))}
 .motero-pin-row:has(> :nth-child(3):last-child){grid-template-columns:repeat(3,minmax(18%,auto)) var(--slot)}
 .motero-pin-row button{min-width:0;text-align:center;box-sizing:border-box;padding:3px 5px;border-radius:5px;font:inherit;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:inherit;background:var(--fill-quinary);border:1px solid transparent}
-.motero-quick-tags button:hover{background:var(--fill-quaternary)}
-.motero-quick-tags button[aria-pressed=true]{background:var(--accent-blue,#3080ff);color:white}
+.motero-quick-tags button:hover{background:var(--fill-quarternary)}
+.motero-pin-row button[aria-pressed=true]{background:var(--accent-blue,#3080ff);color:white}
 
-.outline-view .item.motero-selected{background:var(--accent-blue,#3080ff)!important;color:white!important;border-radius:4px}
+.toolbar #numPages,.toolbar #numPages div{cursor:pointer;border-radius:4px;-moz-window-dragging:no-drag}
+.toolbar #numPages:hover div{background:var(--fill-quinary)}
+.toolbar #numPages:hover,.mt-gear:hover,#moteroBookmarksView .motero-card-header button:hover{background:var(--fill-quinary)}
+.mt-gear,#moteroBookmarksView .motero-card-header button:last-child{flex:none;padding:2px;display:grid;place-items:center;border-radius:4px}
+#moteroBookmarksView .motero-go{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.preview header .icon:has(.mt-flag)>:not(.mt-flag){display:none}
+.preview header .mt-flag{width:16px;height:16px}
+.outline-view .item.motero-selected .title{background:var(--accent-blue,#3080ff)!important;color:white!important;border-radius:5px}
+.annotation-popup[data-mt-single]{position:fixed!important;z-index:500;left:var(--motero-left)!important;top:var(--motero-top)!important;transform:none!important;background:var(--material-background);border:var(--material-border);border-radius:6px;box-shadow:0 3px 12px #0003}
+.annotation-popup[data-mt-single]:before,.annotation-popup[data-mt-single]:after{display:none}
+[data-mt-single] .mt-add-tag{grid-column:span 2;position:relative;min-width:0}
+[data-mt-single] .mt-add-tag :is(button,input){box-sizing:border-box;width:100%;height:var(--tile-height);font:inherit}
+[data-mt-single] .mt-add-tag input{padding:0 5px;color:inherit;background:var(--material-control);border:var(--material-border);border-radius:4px;user-select:text}
+[data-mt-single] .mt-add-tag:has(input){margin-bottom:26px}
+[data-mt-single] .mt-add-tag .motero-completion{justify-content:flex-start}
+[data-mt-single] .mt-add-tag .motero-completion span{flex:none}
+[data-mt-single] .mt-tag-scroll .motero-pin-row:has(.mt-add-tag){grid-template-columns:repeat(4,var(--slot))}
+[data-mt-single] .mt-tag-scroll .motero-pin-row:has(> .mt-add-tag:nth-child(3)){grid-template-columns:repeat(2,minmax(18%,auto)) repeat(2,var(--slot))}
+[data-mt-single] .mt-note{order:5}
+[data-mt-single] .mt-note button{width:100%;padding:5px}
+[data-mt-single] .mt-note button:disabled{opacity:.5}
+[data-mt-single] .mt-note button:hover{background:var(--fill-quinary)}
+[data-mt-single] [data-mt-edit] .comment{border:0;min-height:0;flex:none}
+[data-mt-single] [data-mt-edit] .comment .content{min-height:1lh;max-height:4lh!important;box-sizing:content-box;overflow-y:auto}
+[data-mt-single] textarea.comment{font:inherit;line-height:18px;padding:0 5px;background:transparent;color:inherit;resize:none;user-select:text}
 .motero-heading-editor{width:min(420px,86vw)}
 .motero-heading-editor label{display:flex;align-items:center;gap:8px;margin-block:12px}
 .motero-heading-editor input{flex:1;min-width:0}
@@ -110,7 +134,7 @@ export const READER_CSS = SIDEBAR_CSS + `
 `;
 
 export const PDF_CSS = `
-#viewerContainer>.mt-folio{position:absolute;transform:translateX(-50%);pointer-events:none;user-select:none;z-index:20;color:CanvasText;background:Canvas;border-radius:3px;font:11px/13px system-ui;padding:0 4px;max-width:70px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#viewerContainer>.mt-folio{position:absolute;box-sizing:border-box;text-align:center;pointer-events:none;user-select:none;z-index:20;color:CanvasText;background:Canvas;border-radius:3px;font:11px/13px system-ui;padding:0 4px;max-width:70px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .pdfViewer .page[data-motero-current]::before{content:'';position:absolute;inset:var(--motero-inset,0);box-shadow:inset 0 0 0 1px color-mix(in srgb, CanvasText 42%, transparent);pointer-events:none;z-index:19}
 .motero-page-corner{position:absolute;z-index:20;pointer-events:none;display:grid;place-items:start end;color:var(--primary-color,#000)}
 .motero-bookmark-marker{width:100%;height:100%;opacity:.65;pointer-events:none}
