@@ -25,6 +25,7 @@ export class Sidebar {
     this.completions = new TagCompletions(this.state);
     this.tags = new TagPanel(this.state, this.completions);
     this.top = this.state.internal._state.sidebarView || 'annotations';
+    this.history=[];
     this.lower=[];
     this.ratio = .55;
     try {
@@ -116,12 +117,12 @@ export class Sidebar {
       if(!this.lower.includes(name))this.lower.push(name);
       this.bottom=name;
       if(name===this.top) {
-        this.top=['annotations','tags','outline','thumbnails','bookmarks'].find(n=>!this.lower.includes(n)&&this.allowed(n));
+        this.top=[...this.history,'annotations','tags','outline','thumbnails','bookmarks'].find(n=>!this.lower.includes(n)&&this.allowed(n));
         if(!this.top) return this.single(name);
       }
     } else {
       this.lower=this.lower.filter(n=>n!==name);
-      if(!this.lower.includes(this.bottom))this.bottom=this.lower[0];
+      if(!this.lower.includes(this.bottom))this.bottom=this.history.find(n=>this.lower.includes(n)) || this.lower[0];
       this.top=name;
     }
     this.apply();
@@ -168,7 +169,7 @@ export class Sidebar {
     const inside = e.clientX >= r.left && e.clientX <= r.right && e.clientY <= r.bottom;
     if (drag.resize) this.resize(drag.position);
     drag.drop = drag.resize ? (drag.position < .07 ? 'up' : drag.position > .93 ? 'down' : '')
-      : !inside ? '' : drag.position > .5 ? 'below' : (drag.lower || this.bottom) ? 'above' : '';
+      : !inside ? '' : drag.position > (this.bottom ? this.ratio : .5) ? 'below' : (drag.lower || this.bottom) ? 'above' : '';
     this.content.setAttribute('data-mt-drop', drag.drop);
   }
   finish(e) {
@@ -214,7 +215,7 @@ export class Sidebar {
       this.enabled=this.state.bookmarksEnabled;
       if(!this.enabled) {
         this.lower=this.lower.filter(n=>this.allowed(n));
-        if(!this.allowed(this.bottom))this.bottom=this.lower[0];
+        if(!this.allowed(this.bottom))this.bottom=this.history.find(n=>this.lower.includes(n)) || this.lower[0];
         if(!this.allowed(this.top))this.top=Object.keys(ids).find(n=>this.allowed(n)&&!this.lower.includes(n));
         if(!this.top)this.single('annotations');
         else this.apply();
@@ -251,11 +252,13 @@ export class Sidebar {
       const tab = this.doc.getElementById(id);
       tab?.classList.toggle('mt-secondary', this.lower.includes(name)||!this.allowed(name));
       tab?.setAttribute('aria-selected', String(this.top === name));
+
     }
   }
   apply() {
     if (!this.content || this.state.closed) return;
     const { internal } = this.state;
+    this.history = [...new Set([this.top,this.bottom,...this.history].filter(Boolean))];
     const target = native(this.top) ? this.top : native(this.bottom) ? this.bottom : 'thumbnails';
     if (target && internal._state.sidebarView !== target) internal.setSidebarView(target);
     this.lastNative = internal._state.sidebarView;

@@ -1,3 +1,5 @@
+import { editLabels } from './label-editor.mjs';
+import { snapshotOutlineSource } from './outline-file.mjs';
 import { outlineRows } from './copy-format.mjs';
 import { Sidebar } from './sidebar.mjs';
 import { syncSidebarPins } from './annotation-palette.mjs';
@@ -12,6 +14,18 @@ import { removeLegacyBookmarkPrefix } from './vendor/motero/reader-bookmark.mjs'
 export class ReaderUI {
   constructor(state) {
     this.speed = new SpeedReader(state);
+    this.openLabels = async event => {
+      if (event.type === 'keydown' && !['Enter',' '].includes(event.key)) return;
+      event.preventDefault();
+      event.stopPropagation();
+      if (this.opening || state.doc.querySelector('.mt-folios')) return;
+      this.opening = true;
+      try {
+        const view = state.activeView();
+        if (view) await editLabels(state,view,await snapshotOutlineSource(state));
+      } catch (error) { state.error(error); }
+      finally { this.opening = false; }
+    };
     this.chooseLabel = event => {
       if (event.target.id !== 'pageNumber' || event.key !== 'Enter' || event.isComposing) return;
       const view = state.activeView();
@@ -93,6 +107,42 @@ export class ReaderUI {
       end.prepend(this.outlineTool);
     }
     this.sidebar.sync();
+    const label = this.state.t('Seitenzahlen bearbeiten…','Edit page labels…');
+    const counter = this.doc.getElementById('numPages');
+    if (counter && counter !== this.counter) {
+      this.counter = counter;
+      counter.setAttribute('role','button');
+      counter.tabIndex = 0;
+      counter.title = label;
+      counter.addEventListener('click',this.openLabels);
+      counter.addEventListener('keydown',this.openLabels);
+    }
+    const host = this.sidebar.bottom === 'thumbnails' ? this.sidebar.bar : end;
+    if (host && this.sidebar.visible('thumbnails')) {
+      if (!this.gear) {
+        this.gear = element(this.doc,'button',undefined,{class:'toolbar-button mt-gear',title:label,'aria-label':label,type:'button'});
+        this.gear.append(icon(this.doc,'gear'));
+        this.gear.addEventListener('click', this.openLabels);
+      }
+      if (this.gear.parentElement !== host) {
+        if (host === end) host.prepend(this.gear);
+        else this.sidebar.title.after(this.gear);
+      }
+    } else this.gear?.remove();
+    const marks = new Map(this.state.bookmarksEnabled ? Array.from(this.state.annotations()).filter(isReaderBookmark).map(a=>[a.id,a.color]) : []);
+    for (const row of this.doc.querySelectorAll('[data-sidebar-annotation-id]')) {
+      const color = marks.get(row.dataset.sidebarAnnotationId);
+      const slot = row.querySelector('header .icon');
+      if (!slot) continue;
+      let flag = slot.querySelector('.mt-flag');
+      if (!color) { flag?.remove(); continue; }
+      if (!flag) {
+        flag = flagIcon(this.doc);
+        flag.classList.add('mt-flag');
+        slot.append(flag);
+      }
+      flag.style.color = color;
+    }
     if (this.sidebar.visible('outline')) {
       const {outline, pageLabels} = this.state.internal._state;
       const rows = outlineRows(outline);
@@ -178,15 +228,17 @@ export class ReaderUI {
     for (const mark of bookmarks) {
       const card = element(doc, 'div', undefined, { class: 'annotation', 'data-motero-bookmark-id': mark.id });
       const header = element(doc, 'div', undefined, { class: 'motero-card-header' });
-      const icon = flagIcon(doc, true); icon.style.color = mark.color || 'currentColor';
+      const flag = flagIcon(doc, true); flag.style.color = mark.color || 'currentColor';
       const go = element(doc, 'button', `${t('Seite', 'Page')} ${mark.pageLabel || mark.position.pageIndex + 1}`,
         { class: 'motero-go', type: 'button', 'data-tabstop': '1' });
       go.addEventListener('click', () => state.reader.navigate({ pageIndex: mark.position.pageIndex }));
-      const remove = element(doc, 'button', t('Lesezeichen entfernen', 'Remove bookmark'),
-        { type: 'button', 'data-tabstop': '1' });
+      const title = t('Lesezeichen entfernen', 'Remove bookmark');
+      const remove = element(doc, 'button', undefined,
+        { type: 'button', 'data-tabstop': '1', title, 'aria-label':title });
+      remove.append(icon(doc,'delete'));
       remove.disabled = !state.canEdit() || !!mark.readOnly || !!mark.isExternal;
       remove.addEventListener('click', () => state.removeBookmark(mark.id).catch(error => state.error(error)));
-      header.append(icon, go, remove);
+      header.append(flag, go, remove);
       const comment = removeLegacyBookmarkPrefix(mark.comment);
       card.append(header, element(doc, 'div', comment, { class: 'motero-comment' }));
       this.list.append(card);
@@ -268,6 +320,13 @@ export class ReaderUI {
     this.doc.getElementById('viewMoteroBookmarks')?.remove();
     this.doc.getElementById('moteroBookmarksView')?.remove();
     this.search?.remove();
+    this.gear?.remove();
+    if (this.counter) {
+      this.counter.removeEventListener('click',this.openLabels);
+      this.counter.removeEventListener('keydown',this.openLabels);
+      for (const key of ['role','title','tabindex']) this.counter.removeAttribute(key);
+    }
+    this.doc.querySelectorAll('.mt-flag').forEach(node=>node.remove());
     this.outlineTool?.remove();
     for (const node of this.doc.querySelectorAll('[data-motero-crop-settings]')) node.remove();
     this.style.remove();
