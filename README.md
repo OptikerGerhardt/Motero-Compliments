@@ -81,7 +81,22 @@ Wiedergabe am Kapitelende im nächsten Abschnitt weiter. Die Einstellung
 Unter **Einstellungen → Motero Compliments** lassen sich Wortpaare, längere Anzeige langer
 Wörter, Zentrierung, Zuschnitt und OCR-Korrektur einstellen. Standardmäßig
 steht das ganze Wort mittig. Ohne diese Option bleibt im Einzelwortmodus der
-orange Fokusbuchstabe an derselben Stelle.
+Fokusbuchstabe an derselben Stelle. Das Zahnrad öffnet die RSVP-Einstellungen.
+Dort kannst du die blaue Akzentfarbe, Schriftgröße, Gruppengröße, Pausen und
+Zeitzuschläge ändern. Im Lesemodus und in EPUBs erkennt RSVP strukturierte
+Überschriften. In normalen PDFs schätzt es sie anhand der Schriftgröße.
+
+RSVP markiert den aktuellen Satz vorübergehend. Mit der Satzaktion kannst
+du ihn als gelbe Zotero-Markierung speichern, wenn der Text eindeutig
+zugeordnet werden kann und du Schreibrechte hast. Die Zuordnung endet
+an PDF-Seiten- und EPUB-Kapitelgrenzen. Bei mehrspaltigen PDFs empfiehlt
+sich Zoteros Lesemodus.
+
+Im Annotationsfenster übernimmt **Tab** einen Tag-Vorschlag. Neu ergänzte
+Tags bleiben nach dem Abwählen bis zum Schließen grau und lassen sich erneut
+anklicken. Im Bibliotheksfenster öffnet der Farbpunkt die Farbauswahl.
+Ein zweiter Klick auf das Zahnrad der Miniaturansicht schließt die
+Seitenzahlenprüfung und verwirft ungespeicherte Eingaben.
 
 Die Verarbeitung erfolgt lokal und benötigt eine Textschicht. Der Zuschnitt
 filtert Zeichen nach ihrer Position. Fußnoten innerhalb des sichtbaren Bereichs
