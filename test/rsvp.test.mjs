@@ -103,3 +103,38 @@ test('The focused Reading Mode overlay takes precedence over the underlying docu
   assert.equal(textView({_lastView:primary}).roots.length,2);
   assert.equal(textView({_lastView:{}}),null);
 });
+
+import { sentenceMap } from '../src/pace.mjs';
+import { lineRects, mapTrace, traceText } from '../src/sentence.mjs';
+
+test('RSVP sentence boundaries preserve abbreviations and separate paragraphs and headings',()=>{
+  const words=['Dr.','Kant','schreibt.','Kapitel','I','Noch','ein','Satz!”'];
+  const spans=sentenceMap(words,{4:'heading',7:'paragraph'});
+  assert.deepEqual(spans[0],{first:0,last:2,kind:'sentence'});
+  assert.equal(spans[1],spans[2]);
+  assert.equal(spans[3].kind,'heading');
+  assert.equal(spans[6].kind,'paragraph');
+});
+test('Custom RSVP timing obeys cap and per-character threshold',()=>{
+  const settings={threshold:3,extra:25,cap:175};
+  const delay=currentWord=>getAdaptiveDelayMs({settings,currentWord,intervalMs:200});
+  assert.equal(delay('abc!'),200);
+  assert.equal(delay('abcd'),250);
+  assert.equal(delay('ABCDEFGHIJKL'),350);
+  assert.equal(nextWpm(425,'up'),450);
+});
+test('Sentence mapping uses the selected occurrence even when the phrase repeats',()=>{
+  const chars=Array.from('Echo. Echo.',(u,i)=>({u,rect:[i,0,i+1,1]}));
+  const trace=traceText(false);
+  const {words,first}=pageWords(chars,null,null,[[7,0,9,1]],true,null,trace);
+  mapTrace(trace,words,first);
+  assert.equal(trace.tokens[trace.spans[first].first].start,6);
+  assert.deepEqual(lineRects(trace.nodes.slice(6)),[[6,0,11,1]]);
+});
+test('Heading skipping keeps explicit selections and does not change PDF offsets',()=>{
+  const line=(s,h,y)=>Array.from(s,(u,i)=>({u,rect:[i,y,i+1,y+h],lineBreakAfter:i===s.length-1}));
+  const chars=[...line('Title',22,50),...line('ordinary text '.repeat(12),10,10)];
+  const read=rects=>pageWords(chars,null,null,rects,true,null,traceText(true)).words[0];
+  assert.equal(read(null),'ordinary');
+  assert.equal(read([[0,50,5,72]]),'Title');
+});

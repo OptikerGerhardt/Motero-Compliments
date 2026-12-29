@@ -35,7 +35,7 @@ export function cleanWords(text, repair = true, known) {
     .split(/\s+/).filter(w => /[\p{L}\p{N}]/u.test(w));
 }
 
-export function pageWords(chars, viewport, bounds, rects, repair, known) {
+export function pageWords(chars, viewport, bounds, rects, repair, known, trace) {
   let text = '', start = Infinity, end = -1;
   for (const char of chars) {
     if (!char.rect || !char.u || char.ignorable) continue;
@@ -53,14 +53,39 @@ export function pageWords(chars, viewport, bounds, rects, repair, known) {
       start = Math.min(start, text.length);
       end = text.length + char.u.length;
     }
+    if(trace)trace.nodes.push({start:text.length,end:text.length+char.u.length,rect:Array.from(char.rect)});
     text += char.u;
-    if (char.paragraphBreakAfter || char.lineBreakAfter) text += '\n';
+    if (char.paragraphBreakAfter) text += '\n\n';
+    else if (char.lineBreakAfter) text += '\n';
     else if (char.spaceAfter) text += ' ';
   }
-  return textWords(text,start,end,repair,known);
+  if(trace && trace.nodes.length>80){
+    // Use the physical glyph height only on text-rich pages. Never discard
+    // a selected heading or shift the offsets into the original characters.
+    const sizes=trace.nodes.map(n=>n.rect[3]-n.rect[1]).filter(h=>h>0).sort((a,b)=>a-b);
+    const median=sizes[Math.floor(sizes.length/2)];
+    let cursor=0;
+    for(const line of text.matchAll(/[^\n]+/gu)){
+      const until=line.index+line[0].length;
+      let total=0,large=0;
+      while(cursor<trace.nodes.length && trace.nodes[cursor].start<until){
+        const {rect}=trace.nodes[cursor++];
+        if(rect[3]-rect[1]>median*1.35)large++;
+        total++;
+      }
+      if(!total || large<total*.8 || line[0].length>140)continue;
+      if(trace.skip && !(line.index<end && until>start)){
+        text=text.slice(0,line.index)+' '.repeat(line[0].length)+text.slice(until);
+      }else{
+        const last=line[0].match(/\S+(?=\s*$)/u);
+        if(last)trace.headings.add(line.index+last.index);
+      }
+    }
+  }
+  return textWords(text,start,end,repair,known,trace);
 }
 
-export function textWords(text,start,end,repair,known) {
+export function textWords(text,start,end,repair,known,trace) {
   const words = [];
   let first = -1, last = -1;
   for (const match of (repair ? joinOCR(text, known) : text).matchAll(/\S+/gu)) {
@@ -69,6 +94,13 @@ export function textWords(text,start,end,repair,known) {
     if (match.index < end && match.index + match[0].length > start) {
       if (first < 0) first = words.length;
       last = words.length;
+    }
+    if(trace){
+      const previous=trace.tokens.at(-1);
+      const gap=text.slice(previous?.end||0,match.index);
+      if(previous && (previous.heading || /\n\s*\n/u.test(gap))) trace.breaks[words.length-1]=previous.heading?'heading':'paragraph';
+      const heading=trace.headings.has(match.index);
+      trace.tokens.push({start:match.index,end:match.index+match[0].length,heading});
     }
     words.push(word);
   }

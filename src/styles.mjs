@@ -8,12 +8,26 @@ export const SPEED_CSS = `
 .motero-word.center,.motero-word:not(:has(strong)){display:flex;justify-content:center}
 .motero-word span:first-child{text-align:right}
 .motero-word span:last-child{text-align:left}
-.motero-word strong{color:#eb7025}
-.motero-speed progress{width:100%;height:4px;accent-color:#eb7025}
+.motero-word strong{color:var(--mt-accent,var(--accent-blue,#4072e5))}
+.motero-speed progress{width:100%;height:4px;accent-color:var(--mt-accent,var(--accent-blue,#4072e5))}
 .motero-speed-controls{display:flex;align-items:center;justify-content:space-between;margin-top:8px}
 .motero-speed button{font-size:17px;border-radius:6px;padding:4px 8px;min-width:28px;color:inherit}
 .motero-speed button:nth-child(6){font-size:13px}
 
+
+.motero-speed{min-width:min(342px,96vw);min-height:170px;height:212px;border-radius:8px;resize:both}
+.motero-speed>div:first-child{padding-inline:26px;height:24px;flex:none;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.motero-speed-controls{display:grid;grid-template-columns:repeat(5,1fr) 2.4fr 1fr 1fr;gap:2px;height:30px;flex:none;align-items:center}
+.motero-speed button{display:grid;place-items:center;box-sizing:border-box;height:28px;line-height:1;padding:0;white-space:nowrap;font-variant-numeric:tabular-nums}
+.motero-speed .mt-speed-icon{font-size:0;display:flex;align-items:center;justify-content:center}
+.motero-speed button:disabled{opacity:.42}
+.motero-speed button:nth-child(7){grid-column:8;grid-row:1}
+.motero-speed button:nth-child(8){grid-column:7;grid-row:1}
+.motero-speed .mt-speed-gear{position:absolute;top:7px;right:9px}
+.motero-speed svg{width:17px;height:17px}
+.mt-speed-context{height:19px;flex:none;font:inherit;white-space:nowrap;text-overflow:ellipsis;overflow:hidden;color:var(--fill-secondary)}
+.mt-playing .mt-speed-context{visibility:hidden}
+.motero-speed:after{content:'';position:absolute;right:3px;bottom:3px;width:10px;height:10px;pointer-events:none;background:repeating-linear-gradient(135deg,transparent 0 3px,currentColor 3px 4px);clip-path:polygon(100% 0,100% 100%,0 100%);opacity:.5}
 `;
 export const READER_CSS = SIDEBAR_CSS + SPEED_CSS + `
 #selector .tags .tag.color{order:-9}
@@ -72,6 +86,7 @@ export const READER_CSS = SIDEBAR_CSS + SPEED_CSS + `
 .selection-popup[data-mt-draft],.annotation-popup[data-mt-single]{box-sizing:border-box;position:fixed!important;z-index:500;left:var(--motero-left)!important;top:var(--motero-top)!important;transform:none!important;background:var(--material-background);border:var(--material-border);border-radius:6px;box-shadow:0 3px 12px #0003}
 .selection-popup[data-mt-draft]:before,.selection-popup[data-mt-draft]:after,.annotation-popup[data-mt-single]:before,.annotation-popup[data-mt-single]:after{display:none}
 :is([data-mt-single],.mt-draft) .mt-add-tag{grid-column:span 2;position:relative;min-width:0}
+:is([data-mt-single],.mt-draft) .mt-add-tag button{display:grid;place-items:center;padding:0;text-align:center}
 :is([data-mt-single],.mt-draft) .mt-add-tag :is(button,input){box-sizing:border-box;width:100%;height:var(--tile-height);font:inherit}
 :is([data-mt-single],.mt-draft) .mt-add-tag input{padding:0 5px;color:inherit;appearance:none;background:var(--fill-quinary);border:1px solid var(--accent-blue50);outline:none;border-radius:5px;user-select:text;min-width:0}
 .mt-suggestions{position:fixed;inset:auto;margin:0;padding:3px;box-sizing:border-box;overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;z-index:10001;background:var(--material-background,Canvas);color:var(--fill-primary,CanvasText);font:inherit;border:var(--material-border);border-radius:5px;box-shadow:0 3px 12px #0003}
@@ -85,8 +100,8 @@ export const READER_CSS = SIDEBAR_CSS + SPEED_CSS + `
 :is([data-mt-single],.mt-draft) textarea.comment{font:inherit;line-height:20px;box-sizing:border-box;min-height:26px;padding:3px 6px;background:transparent;color:inherit;resize:none;user-select:text;border:0;outline:none}
 [data-mt-single] [data-mt-edit] .comment .editor .content{line-height:20px;padding:3px 6px;background:transparent}
 [data-mt-single] [data-mt-edit] .comment .content:empty::before,:is([data-mt-single],.mt-draft) textarea.comment::placeholder{color:var(--fill-secondary);opacity:1}
-:is([data-mt-single],.mt-draft) .mt-add-tag .motero-completion{justify-content:flex-start;gap:0}
-:is([data-mt-single],.mt-draft) .mt-add-tag .motero-completion span{flex:none}
+:is([data-mt-single],.mt-draft) .mt-add-tag .motero-completion{justify-content:flex-start;gap:0;margin:0;padding:0;inset:0 6px!important;width:auto!important;height:auto!important}
+:is([data-mt-single],.mt-draft) .mt-add-tag .motero-completion span{flex:none;margin:0;padding:0;border:none}
 :is([data-mt-single],.mt-draft) .mt-tag-scroll .motero-pin-row:has(.mt-add-tag){grid-template-columns:repeat(4,var(--slot))}
 :is([data-mt-single],.mt-draft) .mt-tag-scroll .motero-pin-row:has(> .mt-add-tag:nth-child(3)){grid-template-columns:repeat(2,minmax(18%,auto)) repeat(2,var(--slot))}
 [data-mt-single] .mt-note{order:5}
