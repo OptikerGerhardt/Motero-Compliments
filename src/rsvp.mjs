@@ -1,3 +1,6 @@
+import {icon} from './icons.mjs';
+import {pacing} from './pace.mjs';
+import {traceText,mapTrace,followSentence,clearSentence,annotateSentence} from './sentence.mjs';
 import { textView, startRange, sectionWords } from './reading-dom.mjs';
 import { dictionaryLookup, learnWords } from './dictionaries.mjs';
 // Adapted from the supplied RSVP Reader 1.0.2 (dark adaptive strong).
@@ -23,6 +26,7 @@ const pref = key => Zotero.Prefs.get('extensions.moteroCompliments.rsvp.' + key,
 
 export function nextWpm(current, dir) {
   const idx = WPM_STEPS.indexOf(current);
+  if(idx<0) return dir==='up' ? Math.min(1200,current+25) : dir==='down' ? Math.max(50,current-25) : current;
   if (dir === "up")   return WPM_STEPS[Math.min(idx + 1, WPM_STEPS.length - 1)] ?? current;
   if (dir === "down") return WPM_STEPS[Math.max(idx - 1, 0)] ?? current;
   return current;
@@ -42,10 +46,10 @@ export function getAdaptiveDelayMs(state) {
 
   if (!cleanLength) cleanLength = word.length;
 
-  const extraChars = Math.max(0, cleanLength - ADAPTIVE_WORD_LENGTH_THRESHOLD);
+  const extraChars = Math.max(0, cleanLength - (state.settings?.threshold ?? ADAPTIVE_WORD_LENGTH_THRESHOLD));
   const multiplier = Math.min(
-    ADAPTIVE_MAX_MULTIPLIER,
-    1 + extraChars * ADAPTIVE_EXTRA_TIME_PER_CHAR
+    state.settings ? state.settings.cap/100 : ADAPTIVE_MAX_MULTIPLIER,
+    1 + extraChars * (state.settings ? state.settings.extra/100 : ADAPTIVE_EXTRA_TIME_PER_CHAR)
   );
 
   return Math.max(50, Math.floor(base * multiplier));
@@ -138,6 +142,9 @@ export class SpeedReader {
     const { doc, state: { t } } = this;
     const panel = this.panel = element(doc, 'section', undefined, { class: 'motero-speed', tabindex: '-1',
       role: 'dialog', 'aria-label': 'RSVP' });
+    this.settings=pacing();
+    if(this.lastTempo!==this.settings.tempo)this.wpm=this.lastTempo=this.settings.tempo;
+    if(this.settings.accent)panel.style.setProperty('--mt-accent',this.settings.accent);
     this.source = element(doc, 'div');
     this.display = element(doc, 'div', '', { class: 'motero-word' });
     const controls = element(doc, 'div', '', { class: 'motero-speed-controls' });
@@ -155,8 +162,37 @@ export class SpeedReader {
     this.speed = button(this.wpm + ' wpm', t('Klick schneller, Rechtsklick langsamer (↑ ↓)', 'Click faster, right-click slower (↑ ↓)'), this.faster);
     this.speed.addEventListener('contextmenu', event => { event.preventDefault(); this.slower(); });
     button('×', t('Schließen (Esc)', 'Close (Esc)'), this.close);
+    const paths=['M6 5v10M15 5l-7 5 7 5Z','M6 4l10 6-10 6Z','M14 5v10M5 5l7 5-7 5Z','M5 5h10v10H5Z','M4 16v-5q0-5 5-5h7m-4-4 4 4-4 4',null,'M5 5l10 10M15 5 5 15'];
+    paths.forEach((d,i)=>{
+      if(!d)return;
+      const b=controls.children[i],svg=icon(doc,'close');
+      svg.firstChild.setAttribute('d',d);
+      b.classList.add('mt-speed-icon');
+      b.append(svg);
+      if(i===1)this.playIcon=svg;
+    });
     this.progress = element(doc, 'progress');
     panel.append(this.source, this.display, this.progress, controls);
+    this.annotate=button('',t('Satz markieren','Annotate sentence'),annotateSentence);
+    this.annotate.append(icon(doc,'highlight'));
+    this.annotate.disabled=true;
+    const gear=button('',t('RSVP-Einstellungen','RSVP settings'),()=>{
+      this.pause();
+      const prefs=Zotero.Utilities.Internal.openPreferences('motero-rsvp');
+      let tries=0;
+      const reveal=()=>{
+        if(prefs.closed)return;
+        const box=prefs.document.getElementById('motero-rsvp-settings');
+        if(box)box.scrollIntoView({block:'start'});
+        else if(++tries<30)prefs.setTimeout(reveal,100);
+      };
+      reveal();
+    });
+    gear.className='mt-speed-gear';
+    gear.append(icon(doc,'gear'));
+    panel.append(gear);
+    this.context=element(doc,'div','',{class:'mt-speed-context'});
+    this.display.after(this.context);
     doc.body.append(panel);
     panel.addEventListener('keydown', this.key, true);
     this.win.addEventListener('blur', this.blur);
@@ -231,6 +267,7 @@ export class SpeedReader {
   }
   async load(number, direction, selection = null) {
     const generation = ++this.generation;
+    clearSentence(this);
     const pdf = this.pdf;
     this.words = [];
     this.source.textContent = '';
@@ -238,10 +275,12 @@ export class SpeedReader {
     this.progress.value = 0;
     try {
       while (number >= 1 && number <= (pdf?.numPages ?? this.dom.roots.length)) {
+        const trace=traceText(this.settings.skip);
         if (this.dom) {
           const selected = selection && this.range;
-          const part = sectionWords(this.dom.roots[number-1], selected, this.repair, this.known);
+          const part = sectionWords(this.dom.roots[number-1], selected, this.repair, this.known,trace);
           const first = Math.max(0,part.first);
+          this.trace=mapTrace(trace,part.words,first);
           this.words = part.words.slice(first);
           this.stop = -1;
           this.nextSelection = null;
@@ -270,17 +309,18 @@ export class SpeedReader {
         const data = waive(await pdf.getPageData(contentData(this.view.win, { pageIndex: index })));
         if (generation !== this.generation) return;
         learnWords(this.state.words, Array.from(data.chars, c => c.u + (c.spaceAfter || c.lineBreakAfter || c.paragraphBreakAfter ? ' ' : '')).join(''));
-        const { words, first, last } = pageWords(data.chars, waive(page.getViewport(contentData(this.view.win, { scale: 1 }))), bounds, rects, this.repair, this.known);
+        const { words, first, last } = pageWords(data.chars, waive(page.getViewport(contentData(this.view.win, { scale: 1 }))), bounds, rects, this.repair, this.known,trace);
+        this.trace=mapTrace(trace,words.slice(),0);
         const selected = selection && cleanWords(selection.text, this.repair, this.known);
         this.stop = -1;
         if (first >= 0) {
-          words.splice(0, first);
+          this.trace.offset=first; words.splice(0, first);
           if (!selection.fromHere && !nextRects && (last > first || selection.continued)) this.stop = last - first;
         }
         else if (selected?.length && !rects?.length) {
           const match = words.findIndex((_, i) => selected.every((w,j) => words[i+j] === w));
           if (match >= 0) {
-            words.splice(0, match);
+            this.trace.offset=match; words.splice(0, match);
             if (selected.length > 1) this.stop = selected.length - 1;
           }
         }
@@ -309,7 +349,12 @@ export class SpeedReader {
   }
   render() {
     const { t } = this.state;
-    const size = this.pair && this.idx !== this.stop ? 2 : 1;
+    const index=this.idx+(this.trace?.offset||0);
+    const segment=this.trace?.spans[index];
+    const size=Math.min(this.pair?2:this.settings.group,
+      segment?segment.last-index+1:1,this.stop>=this.idx?this.stop-this.idx+1:Infinity);
+    followSentence(this,segment);
+    if(segment && this.settings.context) this.context.textContent=this.trace.words.slice(segment.first,segment.last+1).join(' ');
     this.chunk = this.words.slice(this.idx, this.idx + size);
     const word = this.chunk.join(' ');
     if (!word) {
@@ -319,16 +364,16 @@ export class SpeedReader {
     }
     const letters = Array.from(word);
     const i = getOrpIndex(letters);
-    if (this.pair) {
+    if (this.pair || size>1) {
       // A single text run keeps the space visible even at a flex boundary.
       this.display.textContent = word;
     }
     else this.display.replaceChildren(element(this.doc, 'span', letters.slice(0, i).join('')),
       element(this.doc, 'strong', letters[i]), element(this.doc, 'span', letters.slice(i + 1).join('')));
-    const center = this.center || this.pair;
+    const center = this.center || this.pair || size>1;
     this.display.classList.toggle('center', center);
     const width = center ? letters.length : 2 * Math.max(i + 1, letters.length - i);
-    this.display.style.fontSize = Math.min(this.display.clientHeight * .48, this.display.clientWidth / (.64 * width)) + 'px';
+    this.display.style.fontSize = Math.min(this.settings.size,this.display.clientHeight * .48, this.display.clientWidth / (.64 * width)) + 'px';
     this.progress.max = this.words.length;
     this.progress.value = this.idx + 1;
     this.source.textContent = (this.pdf ? t('Seite ', 'Page ') + this.page : this.dom?.mode ? t('Lesemodus','Reading Mode') : t('Abschnitt ','Section ') + this.page)
@@ -338,7 +383,7 @@ export class SpeedReader {
   move(direction) {
     if (!this.words.length) return;
     const idx = direction > 0 ? this.idx + this.chunk.length
-      : this.idx === 0 ? -1 : Math.max(0, this.idx - (this.pair ? 2 : 1));
+      : this.idx === 0 ? -1 : Math.max(0, this.idx - (this.pair ? 2 : this.settings.group));
     if (!this.atStop && direction > 0 && this.playing && this.stop >= 0 && idx > this.stop) {
       this.atStop = true;
       this.pause();
@@ -370,28 +415,40 @@ export class SpeedReader {
     this.win.clearTimeout(this.timer);
     if (!this.playing || !this.words.length) return;
     const intervalMs = Math.floor(60000 / this.wpm);
-    const delay = this.chunk.reduce((sum, currentWord) => sum + (this.adaptive
-      ? getAdaptiveDelayMs({ intervalMs, currentWord }) : intervalMs), 0);
+    let delay = this.chunk.reduce((sum, currentWord) => sum + (this.adaptive
+      ? getAdaptiveDelayMs({ intervalMs, currentWord,settings:this.settings }) : intervalMs), 0);
+    const last=this.trace.offset+this.idx+this.chunk.length-1;
+    const span=this.trace.spans[last];
+    if(span?.last===last && span.kind)delay+=this.settings[span.kind];
+    else if(/[,;:，；]$/u.test(this.chunk.at(-1)))delay+=this.settings.comma;
     this.timer = this.win.setTimeout(() => this.move(1), delay);
   }
   toggle() {
     if (this.playing) return this.pause();
     if (!this.words.length) return;
     this.playing = true;
-    this.playButton.textContent = '⏸';
+    this.panel.classList.add('mt-playing');
+    this.playButton.firstChild.data='⏸';
+    this.playIcon.firstChild.setAttribute('d','M7 4v12M13 4v12');
     if (this.atStop) return this.move(1);
     this.schedule();
   }
   pause() {
     this.playing = false;
     this.win.clearTimeout(this.timer);
-    if (this.playButton) this.playButton.textContent = '▶';
+    this.panel?.classList.remove('mt-playing');
+    if (this.playButton) {
+      this.playButton.firstChild.data='▶';
+      this.playIcon.firstChild.setAttribute('d','M6 4l10 6-10 6Z');
+    }
   }
   close() {
     if (!this.panel) return;
     this.generation++;
     this.pause();
     this.win.removeEventListener('blur', this.blur);
+    clearSentence(this);
+    this.playIcon=this.annotate=this.context=this.trace=null;
     this.resize?.disconnect();
     this.dom = this.range = this.view = this.selection = this.nextSelection = this.chunk = null;
     this.panel.remove();

@@ -2,7 +2,7 @@ import { textWords } from './reading-text.mjs';
 
 // Keep DOM offsets, including word fragments split by inline emphasis. Each
 // EPUB spine item is read on demand, including Zotero's unmounted sections.
-export function sectionWords(root, range, repair, known) {
+export function sectionWords(root, range, repair, known, trace) {
   let text = '', start = Infinity, end = -1;
   const boundary = (node, offset) => {
     if (node === range?.startContainer && offset === range.startOffset) start = text.length;
@@ -13,19 +13,30 @@ export function sectionWords(root, range, repair, known) {
     if (node.nodeType === 3) {
       if (node === range?.startContainer) start = text.length + range.startOffset;
       if (node === range?.endContainer) end = text.length + range.endOffset;
+      if(trace) trace.nodes.push({node,start:text.length,end:text.length+node.data.length});
       text += node.data;
       return;
     }
     if (node.nodeType !== 1 || node.matches('script,style,noscript,template,rt,[hidden],[aria-hidden=true]')) return;
     const block = node.matches('p,br,hr,div,section,article,li,blockquote,pre,td,th,h1,h2,h3,h4,h5,h6,figcaption');
+    const heading=node.matches('h1,h2,h3,h4,h5,h6,[role=heading]');
+    if(heading && trace?.skip && !node.contains(range?.startContainer || null)) return;
     if (block) newline();
+    const before=text.length;
     let i = 0;
     for (let child = node.firstChild; child; child = child.nextSibling) {
       boundary(node,i++);
       visit(child);
     }
     boundary(node,i);
-    if (block) newline();
+    if (block) {
+      newline();
+      if(heading && trace) {
+        const last=text.slice(before).match(/\S+(?=\s*$)/u);
+        if(last)trace.headings.add(before+last.index);
+      }
+      if(text && !text.endsWith('\n\n'))text+='\n';
+    }
   }
   visit(root);
   if (range && start !== Infinity && end < 0) end = Infinity;
@@ -36,7 +47,7 @@ export function sectionWords(root, range, repair, known) {
     while (start < text.length && /\s/u.test(text[start])) start++;
     end = start+1;
   }
-  return textWords(text,start,end,repair,known);
+  return textWords(text,start,end,repair,known,trace);
 }
 
 export function textView(reader) {

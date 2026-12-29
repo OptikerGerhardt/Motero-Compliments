@@ -1,3 +1,11 @@
+# Verifikation für 0.14.0
+
+Die Desktop-Tests nutzen isolierte Profile mit Beispieldateien unter Zotero 10 und 11.
+Sie prüfen unter anderem das Löschen im leeren Kommentar, die Tab-Vervollständigung,
+die Seitenzahlenansicht und die Satzmarkierung. Der PDF-Test speichert die
+Annotation. Die Tests für EPUB und Lesemodus prüfen die Zuordnung zum Text.
+Große produktive Bibliotheken und mobile Geräte sind nicht Teil dieses Tests.
+
 # Verifikation für 0.13.0
 
 Der isolierte Desktop-Test erzeugt zusätzlich zur PDF ein EPUB mit zwei

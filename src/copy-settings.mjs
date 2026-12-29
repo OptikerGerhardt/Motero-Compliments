@@ -1,3 +1,4 @@
+import { mountPace } from './pace.mjs';
 import { mountDictionaries } from './dictionaries.mjs';
 import { colors } from './colors.mjs';
 import { copyPref, fields, outlineTemplate, formatAnnotation, readCopySettings, templateError } from './copy-format.mjs';
@@ -155,6 +156,7 @@ export function registerCopySettings(t) {
     const observer = new win.MutationObserver(mount);
     function mount() {
       mountDictionaries(doc, t);
+      mountPace(doc,t);
       const section = doc.querySelector('#zotero-prefpane-cite #styles');
       if (!section || doc.getElementById('motero-copy-settings')) return;
       const row = doc.createXULElement('hbox');
@@ -167,6 +169,7 @@ export function registerCopySettings(t) {
     }
     function cleanup() {
       observer.disconnect();
+      doc.getElementById('mt-pace')?.remove();
       doc.getElementById('motero-copy-dialog')?.remove();
       doc.getElementById('motero-copy-settings')?.remove();
       win.removeEventListener('unload', cleanup);

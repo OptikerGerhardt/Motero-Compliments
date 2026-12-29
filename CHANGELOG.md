@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.14.0
+
+- Protect annotations while editing comments, restore Tab completion, limit initial suggestion rendering and keep deselected custom tags available until the popup closes.
+- Open color assignment from library tag dots and toggle page label review from the thumbnail gear.
+- Resize RSVP, open settings directly and adjust word groups, timing, headings, font size and accent color.
+- Follow the current sentence and save a highlight from mapped text in PDFs, Reading Mode and EPUBs.
+
 ## 0.13.0
 
 - Start RSVP from selected text or the current reading position in EPUBs and Zotero Reading Mode. Resume after a selection, continue across EPUB chapters and switch word pairs on or off during playback.

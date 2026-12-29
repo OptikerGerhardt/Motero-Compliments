@@ -27,6 +27,7 @@ export function suggest(input, names, onAccept) {
   // The list lives in the top layer so six-row tag scrolling cannot clip it
   // or push the comment field down. The native tag editor keeps its own list.
   const dropdown = parent.classList.contains('mt-add-tag');
+  let cachedNames, cachedValue, cachedList, limit=40;
   let matches = [], selectedByKey = false, dismissed = false, rendered;
   if (dropdown) {
     path.className = 'mt-suggestions';
@@ -69,11 +70,13 @@ export function suggest(input, names, onAccept) {
       left:Math.max(4,Math.min(box.left,win.innerWidth-width-5))+'px',
       maxHeight: Math.min(196,Math.max(36,up?above:below))+'px',
       top:up?'auto':(box.bottom+3)+'px', bottom:up?(win.innerHeight-box.top+3)+'px':'auto'});
-    const signature=JSON.stringify(matches.map(m=>m.name));
+    if (choice>=limit) limit=choice+40;
+    const visible=matches.slice(0,limit);
+    const signature=JSON.stringify(visible.map(m=>m.name));
     if (rendered!==signature) {
       rendered=signature;
       const frag=doc.createDocumentFragment();
-      for (const [i,m] of matches.entries()) {
+      for (const [i,m] of visible.entries()) {
         const option=doc.createElementNS(ghost.namespaceURI,'div');
         option.setAttribute('role','option');
         option.id=path.id+'-'+i;
@@ -81,7 +84,7 @@ export function suggest(input, names, onAccept) {
         frag.append(option);
       }
       path.replaceChildren(frag);
-      path.scrollTop=0;
+      if(limit===40) path.scrollTop=0;
     }
     if (path.showPopover && !path.matches(':popover-open')) path.showPopover();
     input.setAttribute('aria-expanded','true');
@@ -91,11 +94,23 @@ export function suggest(input, names, onAccept) {
     input.setAttribute('aria-activedescendant',active.id);
     if (selectedByKey) active.scrollIntoView({block:'nearest'});
   }
+  if(dropdown) path.addEventListener('scroll',()=>{
+    if(limit<matches.length && path.scrollTop+path.clientHeight>=path.scrollHeight-10) {
+      limit+=40; selectedByKey=false; showList();
+    }
+  });
   function refresh(event) {
     const end = input.value.length;
-    if (previous !== input.value) {choice=0;selectedByKey=dismissed=false;previous=input.value;}
+    if (previous !== input.value) {limit=40;choice=0;selectedByKey=dismissed=false;previous=input.value;}
+    const value=input.value;
+    const pool=value ? names() : null;
+    if(pool!==cachedNames || value!==cachedValue) {
+      const narrow=pool && pool===cachedNames && cachedValue && value.startsWith(cachedValue);
+      cachedList=pool ? completions(value,narrow?cachedList.map(m=>m.name):pool) : [];
+      cachedValue=value;cachedNames=pool;
+    }
     const list = !event?.isComposing && input.selectionStart === end && input.selectionEnd === end
-      ? completions(input.value,names()) : [];
+      ? cachedList : [];
     matches = list;
     if (choice >= list.length) choice=0;
     candidate = list[choice];
@@ -113,11 +128,16 @@ export function suggest(input, names, onAccept) {
     const box = input.getBoundingClientRect(), host = parent.getBoundingClientRect();
     const left = input.clientLeft + parseFloat(css.paddingLeft);
     Object.assign(ghost.style, {
-      font: css.font, letterSpacing: css.letterSpacing, color: css.color, display: 'flex',
+      font: css.font, fontSize:css.fontSize,fontFamily:css.fontFamily,fontWeight:css.fontWeight, letterSpacing: css.letterSpacing, color: css.color, display: 'flex',
       top: box.top - host.top - parent.clientTop + 'px', height: box.height + 'px',
       left: box.left - host.left - parent.clientLeft + left + 'px',
       width: Math.max(0, input.clientWidth - left - parseFloat(css.paddingRight)) + 'px'
     });
+    if(dropdown) {
+      // Use the input metrics for both spans.
+      ghost.style.textIndent='0';
+      prefix.style.font=tail.style.font='inherit';
+    }
     prefix.style.marginLeft = -input.scrollLeft + 'px';
     if (prefix.textContent !== input.value) prefix.textContent = input.value;
     if (tail.textContent !== candidate.suffix) tail.textContent = candidate.suffix;
@@ -148,7 +168,7 @@ export function suggest(input, names, onAccept) {
   }
   if (dropdown) {doc.defaultView.addEventListener('resize',refresh); parent.closest('.mt-tag-scroll')?.addEventListener('scroll',refresh);}
   input.addEventListener('blur',hide);
-  const events = ['input','keyup','click','focus','scroll','compositionend'];
+  const events = ['input','click','focus','scroll','compositionend'];
   for (const type of events) input.addEventListener(type, refresh);
   // Intercept Tab before editable-text commits the partially typed tag.
   parent.addEventListener('keydown', accept, true);
@@ -170,6 +190,7 @@ export class TagCompletions {
     this.state = state;
     this.popup = state.reader._popupset;
     this.library = [];
+    state.doc.defaultView.setTimeout(()=>{if(!state.closed)this.load();},250);
     this.focus = event => {
       const field = event.target;
       if (!field.matches?.('.tags-popup editable-text input')) return;

@@ -14,13 +14,17 @@ import { removeLegacyBookmarkPrefix } from './vendor/motero/reader-bookmark.mjs'
 export class ReaderUI {
   constructor(state) {
     this.speed = new SpeedReader(state);
-    this.openLabels = async event => {
+    this.openLabels = async (event,gear=false) => {
       if (event.type === 'keydown' && !['Enter',' '].includes(event.key)) return;
       event.preventDefault();
       event.stopPropagation();
       if (this.opening) return;
       const panel = state.doc.querySelector('.mt-folios');
       if (panel) {
+        if (gear) {
+          panel.querySelector('[data-close-labels]')?.click();
+          return;
+        }
         if (!state.internal._state.sidebarOpen) state.internal.toggleSidebar(true);
         this.sidebar.show('thumbnails',this.sidebar.lower.includes('thumbnails'));
         panel.querySelector('input')?.focus();
@@ -117,7 +121,7 @@ export class ReaderUI {
       if (!this.gear) {
         this.gear = element(this.doc,'button',undefined,{class:'toolbar-button mt-gear',title:label,'aria-label':label,type:'button'});
         this.gear.append(icon(this.doc,'gear'));
-        this.gear.addEventListener('click', this.openLabels);
+        this.gear.addEventListener('click', event=>this.openLabels(event,true));
       }
       if (this.gear.parentElement !== host) {
         if (host === end) host.prepend(this.gear);

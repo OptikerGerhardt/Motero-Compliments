@@ -106,6 +106,7 @@ async function run() {
     const bookWord = () => bookDoc.querySelector('.motero-word')?.textContent;
     ok(bookWord()==='pair second','EPUB starts at the selected words in pair mode, got '+bookWord());
     const bookControls = bookDoc.querySelectorAll('.motero-speed button');
+    ok(!bookControls[7].disabled,'EPUB selection has a native sentence target');
     bookControls[1].click();
     await wait(()=>bookControls[1].textContent==='▶','EPUB selection boundary',3000);
     ok(bookWord()==='pair second','EPUB pauses at selection end');
@@ -347,13 +348,16 @@ async function run() {
     addField.dispatchEvent(down);
     ok(options.children[1].getAttribute('aria-selected')==='true','Navigate matching tags with arrow keys');
     ok(Math.abs(leftPalette.querySelector('.comment').getBoundingClientRect().top-beforeAdd)<1,'Inline editor does not move the comment');
+    const chosen=options.children[1].textContent;
+    addField.dispatchEvent(new reader._iframeWindow.KeyboardEvent('keydown',Components.utils.cloneInto({key:'Tab',bubbles:true,cancelable:true},reader._iframeWindow)));
+    ok(doc.activeElement===addField && addField.value===chosen,'Tab completes inline without moving focus');
     addField.value='Tile test';
     addField.dispatchEvent(domEvent('input'));
     addField.dispatchEvent(new reader._iframeWindow.KeyboardEvent('keydown',Components.utils.cloneInto({key:'Enter',bubbles:true},reader._iframeWindow)));
     const newTag=await wait(()=>doc.querySelector('.mt-assigned-tags [title="Tile test"]'),'new tile appears after inline edit',4000);
     ok(newTag.getAttribute('aria-pressed')==='true','New tag active');
     newTag.click();
-    await wait(()=>!doc.querySelector('.mt-assigned-tags [title="Tile test"]'),'removed tag no longer occupies a tile',3000);
+    await wait(()=>doc.querySelector('.mt-assigned-tags [title="Tile test"]')?.getAttribute('aria-pressed')==='false','inactive tile retained',3000);
     await Zotero.Promise.delay(150);
     ok(leftPalette.querySelector('.comment') && leftPalette.querySelector('.motero-actions-row'), 'Left palette keeps editable comment and actions');
     view._onSetAnnotationPopup();
@@ -485,7 +489,7 @@ async function run() {
         labels.querySelector('[data-page="2"]').click();
         await wait(()=>viewer.currentPageNumber===2,'click a label row to inspect the PDF',3500);
         labels.querySelector('[data-page="1"]').click();
-        labels.close();
+        gear.click();
         await wait(()=>!doc.querySelector('.mt-folios'),'close label editor',2000);
         doc.getElementById('numPages').click();
         const again=await wait(()=>doc.querySelector('.mt-folios[open]'),'counter opens labels',3000);
@@ -607,6 +611,7 @@ async function run() {
     await Zotero.Promise.delay(400);
     await captureReader('/words.png');
     await wait(() => speed.querySelector('.motero-word').textContent === 'reading', 'RSVP reads selected text ' + speed.textContent, 4000);
+    ok(!controls[7].disabled && view._readAloudHighlightedPosition,'PDF source sentence and temporary overlay');
     controls[5].click();
     ok(controls[5].textContent === '350 wpm', 'RSVP speed step');
     controls[1].click();
@@ -614,7 +619,12 @@ async function run() {
     await wait(() => controls[1].textContent === '▶', 'pause after selection', 3000);
     controls[1].click();
     ok(speed.querySelector('.motero-word').textContent === 'for', 'Play continues after the selected phrase');
+    controls[7].click();
+    const sentence=await wait(()=>internal._state.annotations.find(a=>a.type==='highlight' && a.text?.includes('Synthetic reading content')),'native sentence saved',3000);
+    ok(sentence.position.pageIndex===0 && sentence.position.rects.length>0,'Sentence carries source coordinates');
+    internal._annotationManager.deleteAnnotations(Components.utils.cloneInto([sentence.id],reader._iframeWindow));
     controls[6].click();
+    ok(!view._readAloudHighlightedPosition,'Sentence overlay cleared');
     ok(!speed.isConnected, 'RSVP closes');
     Zotero.Prefs.set('extensions.moteroCompliments.rsvp.pair',true,true);
     selectText();
@@ -633,6 +643,7 @@ async function run() {
     setRange(readingView,sample,startWord,startWord+15);
     doc.querySelector('.motero-rsvp').click();
     const flowSpeed=doc.querySelector('.motero-speed');
+    ok(!flowSpeed.querySelectorAll('button')[7].disabled,'Reading Mode sentence has a source mapping');
     ok(flowSpeed.textContent.includes('Reading Mode') && flowSpeed.querySelector('.motero-word').textContent==='reading content','Reading Mode pair from actual selection: '+flowSpeed.textContent.slice(0,100));
     doc.querySelector('.motero-rsvp').click();
     await internal._setReadingMode(true,false);
@@ -686,6 +697,14 @@ async function run() {
       'Right click and More reuse one sidebar-open popup');
     const comment=sidebarPopup.querySelector('textarea');
     comment.focus();
+    comment.value='';
+    comment.dispatchEvent(domEvent('input'));
+    await Zotero.Promise.delay(100);
+    for(const key of ['Backspace','Delete']) {
+      comment.dispatchEvent(new reader._iframeWindow.KeyboardEvent('keydown',Components.utils.cloneInto({key,bubbles:true,cancelable:true},reader._iframeWindow)));
+    }
+    await Zotero.Promise.delay(150);
+    ok(internal._state.annotations.some(a=>a.id===taggedSelection.id),'Empty comment deletion keys preserve the highlight');
     comment.value='one\ntwo\nthree\nfour\nfive';
     comment.dispatchEvent(domEvent('input'));
     ok(comment.scrollHeight>comment.clientHeight && comment.clientHeight===86 &&
@@ -1278,6 +1297,12 @@ async function checkMarkdownCopy({ reader, attachment, win, view, internal, doc,
   const rsvp = Zotero.Utilities.Internal.openPreferences('motero-rsvp');
   const pane = await wait(() => rsvp.document.getElementById('motero-rsvp-settings'), 'RSVP settings pane', 6000);
   ok(pane.querySelectorAll('checkbox').length === 5, 'RSVP controls in Zotero preferences');
+  const pace=await wait(()=>pane.querySelector('#mt-pace'),'Pacing and appearance settings',3000);
+  const extra=pace.querySelector('#mt-pace-extra');
+  extra.value=18;
+  extra.dispatchEvent(new rsvp.Event('change'));
+  ok(Zotero.Prefs.get('extensions.moteroCompliments.rsvp.extra',true)===18,'RSVP timing controls persist values');
+  pace.querySelector('button').click();
   const pairKey='extensions.moteroCompliments.rsvp.pair';
   const pairs=pane.querySelector('checkbox[preference="'+pairKey+'"]');
   pairs.click();

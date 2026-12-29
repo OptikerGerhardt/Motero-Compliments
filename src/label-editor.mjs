@@ -105,6 +105,7 @@ export async function editLabels(state, view, source, parent) {
     render();
   });
   const cancel = button(bottom, t('Schließen', 'Close'), () => dialog.close());
+  cancel.setAttribute('data-close-labels','');
   const save = button(bottom, t('In PDF speichern', 'Save to PDF'), async () => {
     if (saving || !dialog.open) return;
     saving = true;
