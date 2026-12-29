@@ -12,6 +12,7 @@ export function icon(doc, name) {
     svg.append(node);
   };
   if (name === 'plus') path('M3 10H17M10 3V17');
+  else if (name === 'filter') path('M2 4H18L12 11V15L8 17V11Z');
   else if (name === 'gear') path('M8 2h4l.5 2 1.5.8 2-.5 2 3.4-1.6 1.5v1.6l1.6 1.5-2 3.4-2-.5-1.5.8-.5 2H8l-.5-2-1.5-.8-2 .5-2-3.4 1.6-1.5V9.2L2 7.7l2-3.4 2 .5L7.5 4ZM13 10a3 3 0 1 1-6 0 3 3 0 1 1 6 0Z');
   else if (name === 'tag') path('M2.5 3.75q0-1.25 1.25-1.25h6L17.5 10.25q.75.75 0 1.5l-5.75 5.75q-.75.75-1.5 0L2.5 9.75ZM7.9 6.5a1.4 1.4 0 1 1-2.8 0 1.4 1.4 0 1 1 2.8 0Z');
   else if (name === 'pin') path('M10 2l8 8-3 1-4 4-1 3-8-8 3-1 4-4zM6 14l-4 4');

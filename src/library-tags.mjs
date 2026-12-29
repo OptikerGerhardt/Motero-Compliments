@@ -98,11 +98,35 @@ class LibraryTree {
     tools.style.justifyContent = 'end';
     this.active = true;
     this.dirty = true;
-    this.sort = this.button(tools, 'A–Z', () => {
-      this.frequent = !this.frequent;
-      this.sort.textContent = this.frequent ? '9–1' : 'A–Z';
-      this.build();
-    });
+    this.el(bar, 'span', 'Tags', 'margin-inline-end:auto;font-weight:500');
+    const doc = win.document;
+    const menu = this.sortMenu = doc.createXULElement('menupopup');
+    doc.getElementById('tag-menu').after(menu);
+    this.frequent = Zotero.Prefs.get('extensions.moteroCompliments.tagsByCount',true) === true;
+    const order = this.el(bar,'span');
+    const showOrder = () => {
+      order.textContent = this.frequent ? '9–1' : 'A–Z';
+      for (const [i,item] of Array.from(menu.children).entries())
+        item.setAttribute('checked',String(Boolean(i) === this.frequent));
+    };
+    for (const [i,label] of [t('Alphabetisch (A–Z)','Alphabetically (A–Z)'),t('Häufigkeit (9–1)','Frequency (9–1)')].entries()) {
+      const item = doc.createXULElement('menuitem');
+      item.setAttribute('type','radio');
+      item.setAttribute('name','motero-tag-sort');
+      item.label = label;
+      item.addEventListener('command',()=>{
+        this.frequent = Boolean(i);
+        Zotero.Prefs.set('extensions.moteroCompliments.tagsByCount',this.frequent,true);
+        showOrder();
+        this.build();
+      });
+      menu.append(item);
+    }
+    this.sort = this.button(tools, '', () => menu.openPopup(this.sort,'after_end'));
+    this.sort.append(icon(doc,'filter'),order);
+    this.sort.setAttribute('aria-haspopup','menu');
+    this.sort.title = t('Tags sortieren','Sort tags');
+    showOrder();
     this.fold = this.button(tools, '', () => {
       if (!this.model) return;
       const close = this.model.branches.some((k) => !this.closed.has(k));
@@ -110,9 +134,11 @@ class LibraryTree {
 
       this.render();
     });
-    this.sort.style.cssText +=
-      ';font-size:11px;width:30px;font-weight:400;color:var(--fill-secondary);padding:0;text-align:center';
-    this.fold.style.cssText += ';width:24px;height:24px;padding:0';
+    for (const control of [this.sort,this.fold]) {
+      control.style.cssText += ';height:24px;padding:0 4px;display:inline-flex;align-items:center;justify-content:center;gap:3px;color:var(--fill-secondary);font-size:11px;box-sizing:border-box';
+    }
+    this.sort.firstChild.style.cssText='width:16px;height:16px';
+    this.fold.style.width='24px';
     this.fold.title = t('Alle ein-/ausklappen', 'Collapse or expand all');
     this.list = this.el(this.root, 'div', null, 'overflow:auto;min-height:0;padding:0 6px');
   }
@@ -315,9 +341,6 @@ class LibraryTree {
     glyph.style.cssText = 'width:16px;height:16px';
     this.fold.replaceChildren(glyph);
     this.fold.title = collapsed ? t('Alle ausklappen', 'Expand all') : t('Alle einklappen', 'Collapse all');
-    this.sort.title = this.frequent
-      ? t('Alphabetisch sortieren', 'Sort alphabetically')
-      : t('Nach Häufigkeit sortieren', 'Sort by frequency');
     const frag = this.win.document.createDocumentFragment();
     if (this.path)
       this.button(frag, '×  ' + this.path, async () => {
@@ -388,6 +411,7 @@ class LibraryTree {
   destroy() {
     this.token++;
 
+    this.sortMenu.remove();
     this.root.remove();
     this.win.ZoteroPane?.tagSelector?.handleResize?.();
     if (this.active) {

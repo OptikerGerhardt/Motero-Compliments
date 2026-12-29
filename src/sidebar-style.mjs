@@ -1,7 +1,18 @@
 export const SIDEBAR_CSS = `
-.mt-folios .mt-folio-list{overflow:auto;max-height:40vh}
-.mt-folios .mt-folio-list>div{display:grid;grid-template-columns:1fr 1fr 1fr;line-height:24px;border-bottom:var(--material-panedivider)}
-.mt-folios input{width:62px}
+#sidebarContent>.viewWrapper:has(>.mt-folios[open]){height:100%;overflow:auto}
+.viewWrapper:has(>.mt-folios[open])>.thumbnails-view{display:none}
+.mt-folios[open]{position:static;display:flex;flex-direction:column;box-sizing:border-box;width:100%;height:100%;margin:0;gap:5px;padding:7px;overflow:auto;background:transparent;color:inherit;font:inherit;border:0}
+.mt-folios :is(h2,p){margin:0;font:inherit;color:var(--fill-secondary)}
+.mt-folios h2{color:inherit;font-weight:600}
+.mt-folios fieldset,.mt-folios footer{display:flex;align-items:center;flex-wrap:wrap;gap:4px;padding:0;min-width:0;border:0;margin:0}
+.mt-folios label{display:flex;align-items:center;gap:3px}
+.mt-folios :is(input,button,select){padding:3px 4px;border:var(--material-border);border-radius:4px;background:var(--fill-quinary);color:inherit;font:inherit}
+.mt-folios input{width:7ch;user-select:text}
+.mt-folios button:disabled{opacity:.5}
+.mt-folios .mt-folio-list{flex:1;min-height:84px;overflow:auto;scrollbar-width:thin}
+.mt-folios .mt-folio-list>button{width:100%;display:grid;grid-template-columns:1fr .75fr 1.3fr;gap:3px;text-align:start;min-height:24px;overflow-wrap:anywhere;border:0;background:transparent}
+.mt-folios button:enabled:hover{background:var(--fill-quarternary)}
+.mt-folios .mt-folio-list>button[aria-current]{background:var(--accent-blue50)}
 #moteroTagsView .mt-unpin{width:18px;height:20px;color:var(--fill-secondary)}
 .mt-colors{display:flex;padding-inline:8px;gap:2px;justify-content:space-between}
 .mt-colors button{height:24px;flex:1}
@@ -23,12 +34,12 @@ export const SIDEBAR_CSS = `
 .annotation-popup .preview[data-mt-edit]{display:flex;flex-direction:column;padding:7px;gap:4px}
 .annotation-popup [data-mt-edit]>header{display:none}
 /* The color shortcuts stay visible. Pins and assigned tags share six rows. */
-.annotation-popup .mt-tag-stack{--tile-height:calc(1.35em + 8px);--gap:3px;flex:none}
-.annotation-popup .mt-tag-scroll{display:flex;flex-direction:column;gap:var(--gap);overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;max-height:calc(6 * var(--tile-height) + 5 * var(--gap))}
-.annotation-popup .mt-tag-scroll .motero-pin-row{flex:none}
-.annotation-popup .mt-tag-scroll button{height:var(--tile-height);font-size:inherit}
-.annotation-popup .mt-assigned-tags .mt-add-tag{display:flex;align-items:center;justify-content:center;gap:3px;color:var(--fill-secondary)}
-.annotation-popup .mt-add-tag svg{width:14px;height:14px;flex:none}
+:is(.selection-popup,.annotation-popup) .mt-tag-stack{--tile-height:calc(1.35em + 8px);--gap:3px;flex:none}
+:is(.selection-popup,.annotation-popup) .mt-tag-scroll{display:flex;flex-direction:column;gap:var(--gap);overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;max-height:calc(6 * var(--tile-height) + 5 * var(--gap))}
+:is(.selection-popup,.annotation-popup) .mt-tag-scroll .motero-pin-row{flex:none}
+:is(.selection-popup,.annotation-popup) .mt-tag-scroll button{height:var(--tile-height);font-size:inherit}
+:is(.selection-popup,.annotation-popup) .mt-assigned-tags .mt-add-tag{display:flex;align-items:center;justify-content:center;gap:3px;color:var(--fill-secondary)}
+:is(.selection-popup,.annotation-popup) .mt-add-tag svg{width:14px;height:14px;flex:none}
 .annotation-popup [data-mt-edit]>button.tags{display:none!important}
 .annotation-popup [data-mt-edit] .comment{order:2;max-height:min(336px,45vh)!important;overflow:auto}
 .annotation-popup [data-mt-edit] .comment .content{max-height:min(336px,45vh)!important;overflow:auto}

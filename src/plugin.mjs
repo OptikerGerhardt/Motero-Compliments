@@ -1,3 +1,6 @@
+import { SpeedReader } from './rsvp.mjs';
+import { textView, caretAt } from './reading-dom.mjs';
+import { SPEED_CSS } from './styles.mjs';
 import { libraryTags } from './library-tags.mjs';
 let removeTree;
 import { initializeWords, learnCachedText } from './dictionaries.mjs';
@@ -232,15 +235,39 @@ export function adopt(reader, doc) {
   if (!state) { state = new ReaderState(reader, doc); states.set(reader, state); }
   return state;
 }
+// EPUB has no PDF.js lifecycle, page labels, crop state or bookmark overlays.
+function adoptSpeed(reader,doc) {
+  if (reader._type !== 'epub') return adopt(reader,doc);
+  if (!active || !reader._internalReader) return null;
+  if (states.has(reader)) return states.get(reader);
+  const state = {reader,doc,t,internal:waive(reader._internalReader),words:new Set(),changedAnnotations(){}};
+  const style = element(doc,'style',SPEED_CSS);
+  doc.head.append(style);
+  const speed = new SpeedReader(state);
+  state.ui = {speed,sync:()=>speed.sync()};
+  const observer = new doc.defaultView.MutationObserver(signal(doc.defaultView,()=>speed.sync()));
+  observer.observe(doc.body,contentData(doc.defaultView,{childList:true,subtree:true}));
+  state.destroy = () => {
+    state.closed=true;
+    observer.disconnect();
+    doc.defaultView.removeEventListener('unload',state.destroy);
+    speed.destroy();
+    style.remove();
+    states.delete(reader);
+  };
+  doc.defaultView.addEventListener('unload',state.destroy);
+  states.set(reader,state);
+  return state;
+}
 function toolbar({ reader, doc }) {
   try {
-    const state = adopt(reader, doc);
+    const state = adoptSpeed(reader, doc);
     if (state) state.ui.sync();
-    else if (reader._type === 'pdf') {
+    else if (['pdf','epub'].includes(reader._type)) {
       // React can dispatch renderToolbar from createReader(), before Zotero
       // assigns _internalReader. No injected toolbar node remains to retrigger it.
       reader._initPromise.then(() => {
-        if (!doc.defaultView.closed) adopt(reader, doc)?.ui.sync();
+        if (!doc.defaultView.closed) adoptSpeed(reader, doc)?.ui.sync();
       }).catch(logError);
     }
   }
@@ -263,12 +290,15 @@ export async function startup({ id, rootURI }) {
     if (state) selectionTags(state, params, append);
   });
   register('createViewContextMenu', ({ reader, doc, params, append }) => {
-    if (!params.position?.rects?.length || !enabled('RSVP')) return;
-    const state = adopt(reader, doc);
+    if (!enabled('RSVP')) return;
+    const state = adoptSpeed(reader, doc);
     if (!state) return;
+    const dom = textView(state.internal);
+    const range = dom && caretAt(dom.view,params.x,params.y);
+    if (!range && !(dom ? params.position : params.position?.rects?.length)) return;
     const position = params.position;
     append({ label: t('RSVP ab hier', 'RSVP from here'), onCommand: () => {
-      if (!state.closed) state.ui.speed.open({ position, text: '', fromHere: true });
+      if (!state.closed) state.ui.speed.open({ position, range, text: '', fromHere: true });
     } });
   });
   register('createSelectorContextMenu', ({ reader, doc, append }) => {
@@ -286,7 +316,7 @@ export async function startup({ id, rootURI }) {
   // Plugin enables/upgrades must also adopt already open tabs and reader windows.
   for (const reader of Zotero.Reader._readers) {
     await reader._initPromise;
-    if (reader._type !== 'pdf') continue;
+    if (!['pdf','epub'].includes(reader._type)) continue;
     const doc = reader._iframeWindow?.document;
     if (doc) toolbar({ reader, doc });
   }
@@ -294,6 +324,9 @@ export async function startup({ id, rootURI }) {
     'extensions.moteroCompliments.enable'+name, () => {
       for (const state of states.values()) { state.ui.sync(); state.changedAnnotations(); }
     },true));
+  observers.push(Zotero.Prefs.registerObserver('extensions.moteroCompliments.rsvp.pair',()=>{
+    for (const state of states.values()) state.ui.speed.sync();
+  },true));
   observerID = Zotero.Notifier.registerObserver({ notify: () => {
     for (const state of states.values()) state.changedAnnotations();
   } }, ['item'], 'moteroCompliments');
