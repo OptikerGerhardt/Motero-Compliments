@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.13.0
+
+- Start RSVP from selected text or the current reading position in EPUBs and Zotero Reading Mode. Resume after a selection, continue across EPUB chapters and switch word pairs on or off during playback.
+- Review printed page numbers in the thumbnails pane. Click a row to inspect the PDF while keeping the pending changes visible.
+- Enter tags and comments before picking a highlight color. Keep the palette anchored, underline active color tags and show matching paths in a scrollable autocomplete list.
+- Restore the Tags heading in the library, group the sort options under a filter icon and match the PDF outline selection to Zotero’s native outline color.
+
 ## 0.12.0
 
 - Use one anchored palette for new and existing PDF highlights, including when the annotations sidebar is open. Enter tags inline, keep suggestions stable and resize comments from one to four lines.
