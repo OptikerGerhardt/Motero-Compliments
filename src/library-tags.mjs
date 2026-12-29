@@ -388,7 +388,20 @@ class LibraryTree {
       const b = this.button(row, node.label, () => this.filter(node));
       b.title = node.path;
       const color = this.colors?.get(node.exact[0])?.color;
-      if (color) b.style.borderInlineStart = '3px solid ' + color;
+      if (shortcut) {
+        const selector=this.win.ZoteroPane.tagSelector;
+        const dot=this.button(row,'',()=>{
+          if (selector.libraryID!==this.library) return;
+          selector.contextTag={name:node.exact[0]};
+          return selector.openColorPickerWindow();
+        });
+        dot.title=this.t('Farbe zuweisen','Assign Color');
+        dot.disabled=!!selector.state?.viewOnly || !Zotero.Libraries.get(this.library)?.editable;
+        dot.style.cssText+=';display:grid;place-items:center;flex:none;width:18px;height:21px;padding:0';
+        const circle=this.el(dot,'span',null,'width:9px;height:9px;border-radius:50%');
+        circle.style.backgroundColor=color;
+        b.before(dot);
+      }
       b.style.cssText += ';flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap';
       if (node.path === this.path || this.win.ZoteroPane.tagSelector?.selectedTags?.has(node.exact[0]))
         b.style.color = 'var(--accent-blue, Highlight)';

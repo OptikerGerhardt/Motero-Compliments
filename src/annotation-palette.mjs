@@ -212,11 +212,14 @@ function tagStack(state,current,update,session,scroll=0) {
     return assigned;
   };
   const shown = new Set([...stack.querySelectorAll('button')].map(b=>b.title));
-  for (const tag of a.tags || []) {
-    if (shown.has(tag.name)) continue;
+  const extras=session.extras ||= new Set();
+  for (const {name} of a.tags || []) if (!shown.has(name)) extras.add(name);
+  for (const name of extras) {
+    if (shown.has(name)) continue;
+    const tag={name};
     const tile = button(nextRow(),tag.name,()=>update(tagChanges(current(),tag.name)));
     tile.textContent = displayName(tag.name);
-    tile.setAttribute('aria-pressed','true');
+    tile.setAttribute('aria-pressed',String(!!has(a,name)));
   }
   if (assigned?.childElementCount===3) assigned=null;
   const title=t('Tag hinzufügen','Add Tag');
@@ -238,7 +241,13 @@ function tagStack(state,current,update,session,scroll=0) {
       input.blur();
       if (current().length && !has(current()[0],name)) update(tagChanges(current(),name));
     };
-    const hint=completion.inline=suggest(input,()=>completion.names().filter(name=>!has(current()[0]||{},name)),
+    const used=new Set(Array.from(a.tags||[],tag=>tag.name));
+    let source,available;
+    const hint=completion.inline=suggest(input,()=>{
+      const names=completion.names();
+      if(source!==names) { source=names; available=names.filter(name=>!used.has(name)); }
+      return available;
+    },
       (name,save)=>{if(save)commit(name);else input.value=name;});
     completion.load();
     input.addEventListener('blur',reset,{once:true});
@@ -435,14 +444,25 @@ export function watchPalette(state,view) {
 export function watchCreated(state) {
   const win=state.reader._iframeWindow;
   const manager=state.internal._annotationManager;
-  return wrap(manager,'addAnnotation',win,(original,value)=>{
+  // The reader handles both shortcuts on window capture, before field listeners.
+  const reader=state.internal, focus=reader._focusManager;
+  const restoreDelete=wrap(reader,'deleteAnnotations',win,(original,ids,...rest)=>{
+    if (state.doc.activeElement?.closest?.('.comment,.mt-add-tag') &&
+        ids===waive(reader._state.selectedAnnotationIDs)) return 0;
+    return original.call(reader,ids,...rest);
+  });
+  const restoreTab=focus?.tabToGroup && wrap(focus,'tabToGroup',win,(original,reverse,...args)=>{
+    if (!reverse && state.doc.activeElement?.matches('.mt-add-tag input[aria-expanded=true]')) return;
+    return original.call(focus,reverse,...args);
+  });
+  const restoreAdd=wrap(manager,'addAnnotation',win,(original,value)=>{
     const added=original.call(manager,value);
-    if (added && ['highlight','underline'].includes(added.type)) {
+    if (!state.markingSentence && added && ['highlight','underline'].includes(added.type)) {
       const view=state.internal._lastView || state.internal._primaryView;
       const id=added.id;
       const draft=state.draft;
       if (draft && draft.annotation.sortIndex===added.sortIndex) {
-        state.creating={id,pins:draft.session.pins,target:draft.target};
+        state.creating={id,pins:draft.session.pins,extras:draft.session.extras,target:draft.target};
       }
       Promise.resolve().then(()=>{
         if (state.closed || view?._destroyed || !view?._openAnnotationPopup ||
@@ -453,6 +473,7 @@ export function watchCreated(state) {
     }
     return added;
   });
+  return ()=>{restoreAdd();restoreTab?.();restoreDelete();};
 }
 
 export function clearPalette(state) {
@@ -491,7 +512,7 @@ function syncLeft(state) {
     if (!fallback && !native) return;
     const pending=state.creating?.id===id ? state.creating : null;
     state.creating=null;
-    session=state.editSession={id,pins:pending?.pins};
+    session=state.editSession={id,pins:pending?.pins,extras:pending?.extras};
     if (fallback) {
       session.extra=element(doc,'div',undefined,{class:'annotation-popup mt-extra-popup'});
       session.popup=element(doc,'div',undefined,{class:'preview'});
