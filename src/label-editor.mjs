@@ -1,7 +1,7 @@
 import { element } from './ui.mjs';
 import { applyRange, inferLabels } from './page-labels.mjs';
 import { writeOutlineInPlace, refreshAttachmentOutline } from './outline-file.mjs';
-import { waive } from './bridge.mjs';
+import { waive, signal } from './bridge.mjs';
 
 export async function editLabels(state, view, source, parent) {
   const { doc, t } = state,
@@ -16,7 +16,7 @@ export async function editLabels(state, view, source, parent) {
   const original = labels.slice(),
     manual = new Set(),
     guessed = new Set();
-  const dialog = element(doc, 'dialog', undefined, { class: 'motero-crop-editor mt-folios' });
+  const dialog = element(doc, 'dialog', undefined, { class: 'mt-folios', 'aria-label': t('Seitenzahlen','Page labels') });
   const el = (host, tag, text, attrs) => {
     const node = element(doc, tag, text, attrs);
     host.append(node);
@@ -112,7 +112,6 @@ export async function editLabels(state, view, source, parent) {
     try {
       await writeOutlineInPlace(state, source, [], labels.length, { pageLabels: labels });
       dialog.close();
-      parent?.close();
       await refreshAttachmentOutline(state.reader._item.id);
     } catch (e) {
       if (!dialog.open) state.error(e);
@@ -129,7 +128,13 @@ export async function editLabels(state, view, source, parent) {
       seen.add(label);
     }
     labels.forEach((v, i) => {
-      const row = el(frag, 'div');
+      const row = el(frag, 'button', undefined, { type: 'button', 'data-page': i + 1 });
+      if (i + 1 === view.viewer.currentPageNumber) row.setAttribute('aria-current','page');
+      row.addEventListener('click', () => {
+        preview.querySelector('[aria-current]')?.removeAttribute('aria-current');
+        row.setAttribute('aria-current','page');
+        view.viewer.currentPageNumber = i + 1;
+      });
       el(row, 'span', 'PDF ' + (i + 1));
       el(row, 'strong', (v || '—') + (v && duplicates.has(v) ? ' *' : ''));
       const source = manual.has(i)
@@ -150,20 +155,37 @@ export async function editLabels(state, view, source, parent) {
       'Preview · check labels before saving'
     );
   }
+  const followPage = signal(view.win, () => {
+    if (state.closed || !dialog.open) return;
+    const row = preview.children[view.viewer.currentPageNumber - 1];
+    if (!row || row.hasAttribute('aria-current')) return;
+    preview.querySelector('[aria-current]')?.removeAttribute('aria-current');
+    row.setAttribute('aria-current','page');
+    if (!preview.contains(doc.activeElement)) row.scrollIntoView({block:'nearest'});
+  });
   dialog.addEventListener('cancel', (e) => {
     if (saving) e.preventDefault();
   });
   dialog.addEventListener(
     'close',
     () => {
+      if (!view.closed) view.app.eventBus.off('pagechanging',followPage);
       state.dialogs.delete(dialog);
       dialog.remove();
     },
     { once: true }
   );
+  const sidebar = state.ui.sidebar;
+  parent?.close();
+  if (!state.internal._state.sidebarOpen) state.internal.toggleSidebar(true);
+  state.ui.sync();
+  const host = doc.querySelector('#sidebarContent > .viewWrapper');
+  if (!host) throw new Error(t('Miniaturansichten nicht verfügbar','Thumbnails unavailable'));
+  if (!sidebar.visible('thumbnails')) sidebar.show('thumbnails',sidebar.lower.includes('thumbnails'));
   state.dialogs.add(dialog);
-  doc.body.append(dialog);
+  host.append(dialog);
   render();
-  dialog.showModal();
-  preview.scrollTop = (view.viewer.currentPageNumber - 1) * 24;
+  view.app.eventBus.on('pagechanging',followPage);
+  dialog.show();
+  preview.querySelector('[aria-current]')?.scrollIntoView({block:'nearest'});
 }

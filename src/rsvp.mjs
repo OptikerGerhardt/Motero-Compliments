@@ -1,3 +1,4 @@
+import { textView, startRange, sectionWords } from './reading-dom.mjs';
 import { dictionaryLookup, learnWords } from './dictionaries.mjs';
 // Adapted from the supplied RSVP Reader 1.0.2 (dark adaptive strong).
 import { element } from './ui.mjs';
@@ -70,6 +71,18 @@ export class SpeedReader {
       event.preventDefault();
       action.call(this);
     };
+    this.orderMenu = event => {
+      const items = [...event.target.querySelectorAll('menuitem')];
+      const byLabel = label => items.find(node => node.getAttribute('label') === label);
+      const command = byLabel(state.t('RSVP ab hier', 'RSVP from here'));
+      if (!command) return;
+      const aloud = byLabel(state.internal._getString('reader-read-aloud-from-here'));
+      if (!aloud) return;
+      const previous = command.previousElementSibling;
+      if (previous?.localName === 'menuseparator' && !command.nextElementSibling) previous.remove();
+      aloud.after(command);
+    };
+    state.reader._popupset?.addEventListener('popupshowing', this.orderMenu);
     this.blur = () => this.pause();
   }
   sync() {
@@ -89,13 +102,21 @@ export class SpeedReader {
     if (Zotero.Prefs.get('extensions.moteroCompliments.enableRSVP',true) === false) {
       this.close(); this.button?.remove(); return;
     }
+    if (this.panel && this.pair !== pref('pair')) {
+      this.pair = pref('pair');
+      if (this.words.length) { this.render(); this.schedule(); }
+    }
     if (this.button?.isConnected) return;
     const appearance = this.doc.getElementById('appearance');
     if (!appearance) return;
     this.button = element(this.doc, 'button', 'RSVP', { type: 'button', class: 'toolbar-button motero-rsvp',
-      title: this.state.t('Auswahl oder ab aktueller Seite lesen', 'Read selection or from current page'), 'data-tabstop': '1' });
+      title: this.state.t('Auswahl oder ab aktueller Position lesen', 'Read selection or from current position'), 'data-tabstop': '1' });
     const selectedText = () => {
       const reader = this.state.internal;
+      const dom = textView(reader);
+      const selection = dom?.view._iframeDocument.getSelection();
+      if (selection?.rangeCount && !selection.isCollapsed)
+        return { range: selection.getRangeAt(0).cloneRange(), text: selection.toString() };
       const key = reader._lastViewPrimary === false ? 'secondaryViewSelectionPopup' : 'primaryViewSelectionPopup';
       const a = reader.getSelection?.() || reader._state[key]?.annotation;
       return a?.text ? { text: a.text, position: a.position } : null;
@@ -130,7 +151,7 @@ export class SpeedReader {
     this.playButton = button('▶', t('Start / Pause (Leertaste)', 'Play / Pause (Space)'), this.toggle);
     button('›', t('Weiter (→)', 'Next (→)'), this.next);
     button('■', t('Zum Anfang', 'Reset'), this.reset);
-    button('⤴', t('Ab aktueller Seite (P)', 'From current page (P)'), this.fromPage);
+    button('⤴', t('Ab aktueller Position (P)', 'From current position (P)'), this.fromPage);
     this.speed = button(this.wpm + ' wpm', t('Klick schneller, Rechtsklick langsamer (↑ ↓)', 'Click faster, right-click slower (↑ ↓)'), this.faster);
     this.speed.addEventListener('contextmenu', event => { event.preventDefault(); this.slower(); });
     button('×', t('Schließen (Esc)', 'Close (Esc)'), this.close);
@@ -180,7 +201,19 @@ export class SpeedReader {
   }
   fromPage() { this.begin(null); }
   begin(selection) {
-    const view = this.state.activeView();
+    this.dom = textView(this.state.internal);
+    if (this.dom) {
+      const { roots } = this.dom;
+      this.pdf = null;
+      this.range = startRange(this.dom,selection);
+      const index = node => roots.findIndex(root => root.contains(node));
+      this.start = this.range ? Math.max(0,index(this.range.startContainer)) + 1 : 1;
+      this.end = this.range ? index(this.range.endContainer) + 1 : this.start;
+      this.selection = selection || {};
+      this.reset();
+      return;
+    }
+    const view = this.state.activeView?.();
     if (!view) return;
     this.view = view;
     this.pdf = waive(view.app.pdfDocument);
@@ -204,7 +237,28 @@ export class SpeedReader {
     this.display.textContent = '…';
     this.progress.value = 0;
     try {
-      while (number >= 1 && number <= pdf.numPages) {
+      while (number >= 1 && number <= (pdf?.numPages ?? this.dom.roots.length)) {
+        if (this.dom) {
+          const selected = selection && this.range;
+          const part = sectionWords(this.dom.roots[number-1], selected, this.repair, this.known);
+          const first = Math.max(0,part.first);
+          this.words = part.words.slice(first);
+          this.stop = -1;
+          this.nextSelection = null;
+          if (selected && number < this.end) this.nextSelection = selection;
+          else if (selected && selection.text && !selection.fromHere && (part.last > first || number > this.start))
+            this.stop = part.last - first;
+          if (this.words.length) {
+            this.page = number;
+            this.idx = direction < 0 ? this.words.length - 1 : 0;
+            this.render();
+            this.schedule();
+            return;
+          }
+          selection = this.nextSelection;
+          number += direction;
+          continue;
+        }
         const page = waive(await pdf.getPage(number));
         if (generation !== this.generation) return;
         const index = number - 1;
@@ -265,7 +319,11 @@ export class SpeedReader {
     }
     const letters = Array.from(word);
     const i = getOrpIndex(letters);
-    this.display.replaceChildren(element(this.doc, 'span', letters.slice(0, i).join('')),
+    if (this.pair) {
+      // A single text run keeps the space visible even at a flex boundary.
+      this.display.textContent = word;
+    }
+    else this.display.replaceChildren(element(this.doc, 'span', letters.slice(0, i).join('')),
       element(this.doc, 'strong', letters[i]), element(this.doc, 'span', letters.slice(i + 1).join('')));
     const center = this.center || this.pair;
     this.display.classList.toggle('center', center);
@@ -273,7 +331,7 @@ export class SpeedReader {
     this.display.style.fontSize = Math.min(this.display.clientHeight * .48, this.display.clientWidth / (.64 * width)) + 'px';
     this.progress.max = this.words.length;
     this.progress.value = this.idx + 1;
-    this.source.textContent = (this.pdf ? t('Seite ', 'Page ') + this.page : t('Auswahl', 'Selection'))
+    this.source.textContent = (this.pdf ? t('Seite ', 'Page ') + this.page : this.dom?.mode ? t('Lesemodus','Reading Mode') : t('Abschnitt ','Section ') + this.page)
       + '  ·  ' + (this.idx + 1) + ' / ' + this.words.length
       + (this.atStop ? t('  ·  Auswahlende – ▶ weiter', '  ·  End of selection – ▶ continue') : '');
   }
@@ -294,7 +352,7 @@ export class SpeedReader {
       this.render();
       this.schedule();
     }
-    else if (this.pdf && this.page + direction >= 1 && this.page + direction <= this.pdf.numPages) {
+    else if (this.page + direction >= 1 && this.page + direction <= (this.pdf?.numPages ?? this.dom?.roots.length)) {
       this.load(this.page + direction, direction, direction > 0 ? this.nextSelection : null);
     }
     else this.pause();
@@ -335,12 +393,13 @@ export class SpeedReader {
     this.pause();
     this.win.removeEventListener('blur', this.blur);
     this.resize?.disconnect();
-    this.view = this.selection = this.nextSelection = this.chunk = null;
+    this.dom = this.range = this.view = this.selection = this.nextSelection = this.chunk = null;
     this.panel.remove();
     this.panel = this.pdf = this.playButton = this.display = this.source = this.speed = this.progress = null;
     this.words = [];
   }
   destroy() {
+    this.state.reader._popupset?.removeEventListener('popupshowing', this.orderMenu);
     this.close();
     this.mode.sync(null, false);
     this.button?.remove();

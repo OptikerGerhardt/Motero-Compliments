@@ -71,3 +71,35 @@ test('local and document vocabulary preserve historical spelling', () => {
   assert.equal(extractWords('Sprach f o rm',true,known)[0], 'Sprachform');
   assert.deepEqual(extractWords('Causa li t ä t',false,known), ['Causa','li','t','ä','t']);
 });
+
+import { sectionWords, textView } from '../src/reading-dom.mjs';
+
+function block(tag,...children) {
+  children.forEach((child,i)=>{child.nextSibling=children[i+1];});
+  return {nodeType:1,firstChild:children[0],matches:selectors=>selectors.split(',').includes(tag)};
+}
+const text = data => ({nodeType:3,data});
+const range = (node,start,end) => ({startContainer:node,endContainer:node,startOffset:start,endOffset:end});
+
+test('EPUB inline markup and hidden sections preserve the exact selected occurrence',()=>{
+  const selected=text('thod');
+  const root=block('section',block('p',text('The method')),block('script',text('not visible')),
+    block('p',text('The me'),block('em',selected),text(' works.')));
+  assert.deepEqual(sectionWords(root,range(selected,1,2),true),
+    {words:['The','method','The','method','works.'],first:3,last:3});
+});
+
+test('Reading Mode cursor between words and OCR joiners keep a stable starting word',()=>{
+  const page=text('The  M e t h o d  continues.');
+  const result=sectionWords(block('p',page),range(page,3,3),true);
+  assert.deepEqual(result,{words:['The','Method','continues.'],first:1,last:1});
+});
+
+test('The focused Reading Mode overlay takes precedence over the underlying document',()=>{
+  const root=block('div');
+  const view={_iframeDocument:{getElementById:id=>id==='sdt-content'&&root}};
+  const primary={_sectionRenderers:[{body:block('section')},{body:root}]};
+  assert.deepEqual(textView({_lastView:view,_primaryView:primary}),{view,roots:[root],mode:true});
+  assert.equal(textView({_lastView:primary}).roots.length,2);
+  assert.equal(textView({_lastView:{}}),null);
+});

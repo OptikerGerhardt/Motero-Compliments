@@ -17,7 +17,9 @@ nicht automatisch verifiziert.
 
 Der Tag-Baum ist standardmäßig aktiv. Unter **Einstellungen → Motero Compliments
 → Bibliothek** wechselst du zur klassischen Liste. Das Filterfeld unten bleibt
-erhalten. Ein Klick auf einen Zweig erfasst alle Untertags. Bei einem
+erhalten. Über das Filtersymbol neben **Tags** wählst du **A–Z** oder
+**Häufigkeit (9–1)**. Der Doppelpfeil klappt alle Zweige ein oder aus.
+Ein Klick auf einen Zweig erfasst alle Untertags. Bei einem
 einzelnen Tag verwendet der Baum Zoteros Tag-Filter.
 
 **Tag umbenennen** (auch **F2**) bearbeitet den vollständigen Pfad.
@@ -63,15 +65,18 @@ ihnen umschalten. Ziehe einen Tab wieder nach oben oder wähle per Rechtsklick
 
 ## Schnelllesen mit RSVP
 
-**RSVP** steht oben neben **Aa**. Ein Rechtsklick im PDF-Text öffnet das Menü mit **RSVP ab hier**. Ohne Auswahl beginnt der
-Reader auf der aktuellen PDF-Seite. Ein markierter Buchstabe oder ein Wort
+**RSVP** steht oben neben **Aa**. Im PDF, in Zoteros Lesemodus und in EPUBs
+startest du per Rechtsklick auf Text mit **RSVP ab hier**. Ohne Auswahl
+beginnt RSVP auf der aktuellen PDF-Seite oder am sichtbaren Textabschnitt. Ein markierter Buchstabe oder ein Wort
 legt den Startpunkt fest. Bei mehreren Wörtern pausiert die Wiedergabe am
 Ende der Auswahl. Mit **Play** oder der **Leertaste** geht es direkt weiter.
 
 Das Fenster lässt sich an der Seitenangabe ziehen und an der unteren rechten
 Ecke vergrößern. **← / →** wechseln die Leseposition, **↑ / ↓** ändern das
 Grundtempo zwischen 150 und 900 Wörtern pro Minute. **P** wechselt zur
-aktuellen PDF-Seite, **Esc** schließt den Reader.
+aktuellen Leseposition, **Esc** schließt den Reader. Bei EPUBs geht die
+Wiedergabe am Kapitelende im nächsten Abschnitt weiter. Die Einstellung
+**Zwei Wörter gleichzeitig anzeigen** wirkt auch während des Lesens.
 
 Unter **Einstellungen → Motero Compliments** lassen sich Wortpaare, längere Anzeige langer
 Wörter, Zentrierung, Zuschnitt und OCR-Korrektur einstellen. Standardmäßig
@@ -179,7 +184,10 @@ Strg+C-Vorlagen. Bei einer eigenen Vorlage heißt der Menübefehl **Überschrift
   in zwei Zeilen mit je vier Feldern. Bei langen Namen zeigt der Tooltip den
   vollständigen Text. Farbige Quick-Tags belegen keinen Pin. Die Pins werden
   lokal im Zotero-Profil pro Bibliothek und Anhang gespeichert.
-  Bei einer Textauswahl zuerst die Tags wählen, dann mit einer Farbe markieren.
+  Schon während der Textauswahl kannst du einen Kommentar schreiben und Tags
+  hinzufügen. Die Farbwahl speichert beides mit der Markierung. Bei **Tag
+  hinzufügen** erscheinen passende Tags mit vollständigem Pfad. Klicke einen
+  Vorschlag an oder wähle ihn mit den Pfeiltasten und **Enter** aus.
   Neue Highlights sowie Links- und Rechtsklick auf eine einzelne bearbeitbare
   Markierung öffnen dieselbe Palette. Bereits zugeordnete Tags sind direkt
   abwählbar. **Tag hinzufügen** öffnet die Eingabe mit Autovervollständigung
@@ -205,7 +213,9 @@ große Seiten kann man manuell herauszoomen.
 
 Klicke oben auf den Seitenzähler neben dem Eingabefeld oder auf das
 Zahnrad im Tab **Miniaturansichten**. Alternativ wähle **Gliederung → + →
-Seitenzahlen…** vor dem Hinzufügen neuer Einträge.
+Seitenzahlen…** vor dem Hinzufügen neuer Einträge. Die Vorschau öffnet sich
+im Miniaturansichten-Tab. Klicke auf eine Zeile mit **Prüfen**, um direkt zur
+entsprechenden PDF-Seite zu springen. Die bisherigen Eingaben bleiben stehen.
 **Automatisch erkennen** sucht in der Textschicht am oberen und unteren Rand
 nach zusammenhängenden Zahlenfolgen. Ohne verwertbare Textschicht trägst
 du Bereiche manuell ein. Die Erkennung lässt manuell festgelegte Bereiche

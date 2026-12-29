@@ -1,5 +1,7 @@
 import { completions } from './tag-tree.mjs';
 
+let nextID = 0;
+
 // The overlay never puts a proposed suffix in the input or its undo history.
 // A transparent prefix mirrors the actual caret, including horizontal scroll.
 export function suggest(input, names, onAccept) {
@@ -22,17 +24,89 @@ export function suggest(input, names, onAccept) {
   const path = doc.createElementNS(ghost.namespaceURI,'span');
   path.style.cssText='position:absolute;top:100%;left:0;min-width:100%;width:max-content;max-width:230px;overflow-wrap:anywhere;z-index:20;background:Canvas;color:CanvasText;border:1px solid GrayText;border-radius:4px;padding:4px;font:inherit;pointer-events:none';
   parent.append(path);
+  // The list lives in the top layer so six-row tag scrolling cannot clip it
+  // or push the comment field down. The native tag editor keeps its own list.
+  const dropdown = parent.classList.contains('mt-add-tag');
+  let matches = [], selectedByKey = false, dismissed = false, rendered;
+  if (dropdown) {
+    path.className = 'mt-suggestions';
+    path.style.cssText = '';
+    path.setAttribute('role','listbox');
+    path.id = 'mt-options-' + (++nextID);
+    if (path.showPopover) path.setAttribute('popover','manual');
+    input.setAttribute('role','combobox');
+    input.setAttribute('aria-autocomplete','both');
+    input.setAttribute('aria-controls',path.id);
+    path.addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); });
+    path.addEventListener('click', e => {
+      e.stopPropagation();
+      const option = e.target.closest('[role=option]');
+      if (option) choose(option.textContent,true);
+    });
+  }
+  function hide() {
+    if (dropdown) {
+      if (path.hidePopover && path.matches(':popover-open')) path.hidePopover();
+      input.setAttribute('aria-expanded','false');
+      input.removeAttribute('aria-activedescendant');
+    }
+    path.style.display='none';
+    ghost.style.display='none';
+  }
+  function choose(name,commit) {
+    hide();
+    dismissed = true;
+    onAccept(name,commit);
+    previous = input.value;
+  }
+  function showList() {
+    if (!matches.length || dismissed || doc.activeElement!==input || !input.isConnected) return hide();
+    const box=input.getBoundingClientRect(), win=doc.defaultView;
+    const below=win.innerHeight-box.bottom-6, above=box.top-6;
+    const up=below<130 && above>below;
+    const width=Math.min(win.innerWidth-10, Math.max(box.width,220));
+    Object.assign(path.style,{display:'block',width:width+'px',
+      left:Math.max(4,Math.min(box.left,win.innerWidth-width-5))+'px',
+      maxHeight: Math.min(196,Math.max(36,up?above:below))+'px',
+      top:up?'auto':(box.bottom+3)+'px', bottom:up?(win.innerHeight-box.top+3)+'px':'auto'});
+    const signature=JSON.stringify(matches.map(m=>m.name));
+    if (rendered!==signature) {
+      rendered=signature;
+      const frag=doc.createDocumentFragment();
+      for (const [i,m] of matches.entries()) {
+        const option=doc.createElementNS(ghost.namespaceURI,'div');
+        option.setAttribute('role','option');
+        option.id=path.id+'-'+i;
+        option.textContent=m.name;
+        frag.append(option);
+      }
+      path.replaceChildren(frag);
+      path.scrollTop=0;
+    }
+    if (path.showPopover && !path.matches(':popover-open')) path.showPopover();
+    input.setAttribute('aria-expanded','true');
+    path.querySelector('[aria-selected=true]')?.removeAttribute('aria-selected');
+    const active=path.children[choice];
+    active.setAttribute('aria-selected','true');
+    input.setAttribute('aria-activedescendant',active.id);
+    if (selectedByKey) active.scrollIntoView({block:'nearest'});
+  }
   function refresh(event) {
     const end = input.value.length;
-    if (previous !== input.value) {choice=0;previous=input.value;}
+    if (previous !== input.value) {choice=0;selectedByKey=dismissed=false;previous=input.value;}
     const list = !event?.isComposing && input.selectionStart === end && input.selectionEnd === end
       ? completions(input.value,names()) : [];
-    candidate = list[choice % list.length];
-    const hint = candidate && (!candidate.direct || list.length>1) && doc.activeElement===input
-      ? candidate.name+(list.length>1?'  '+(choice%list.length+1)+'/'+list.length+'  ↓':'') : '';
-    if (path.textContent!==hint) path.textContent=hint;
-    path.style.display=hint?'block':'none';
-    if (!candidate?.suffix) {
+    matches = list;
+    if (choice >= list.length) choice=0;
+    candidate = list[choice];
+    if (dropdown) showList();
+    else {
+      const hint = candidate && (!candidate.direct || list.length>1) && doc.activeElement===input
+        ? candidate.name+(list.length>1?'  '+(choice%list.length+1)+'/'+list.length+'  ↓':'') : '';
+      if (path.textContent!==hint) path.textContent=hint;
+      path.style.display=hint?'block':'none';
+    }
+    if (!candidate?.suffix || dismissed || doc.activeElement!==input) {
       ghost.style.display = 'none';
       return;
     }
@@ -50,27 +124,40 @@ export function suggest(input, names, onAccept) {
   }
   function accept(event) {
     if (event.isComposing || event.ctrlKey || event.metaKey || event.altKey) return;
-    if (event.key==='ArrowDown' && completions(input.value,names()).length>1) {
-      choice++; refresh(); event.stopImmediatePropagation(); event.preventDefault(); return;
+    if (input.value!==previous) refresh();
+    if (dropdown && event.key==='Escape' && input.getAttribute('aria-expanded')==='true') {
+      dismissed=true; hide(); event.stopImmediatePropagation(); event.preventDefault(); return;
+    }
+    if ((event.key==='ArrowDown' || event.key==='ArrowUp') && matches.length) {
+      choice=(choice+(event.key==='ArrowDown'?1:-1)+matches.length)%matches.length;
+      selectedByKey=true; dismissed=false;
+      refresh(); event.stopImmediatePropagation(); event.preventDefault(); return;
+    }
+    if (dropdown && event.key==='Enter' && !event.shiftKey && selectedByKey && candidate && !dismissed) {
+      event.preventDefault(); event.stopImmediatePropagation(); choose(candidate.name,true); return;
     }
     if (!(event.shiftKey ? event.key==='Enter' : ['Tab','ArrowRight'].includes(event.key))) return;
     refresh();
-    if (!candidate) return;
+    if (!candidate || dismissed) return;
     event.preventDefault();
     event.stopImmediatePropagation();
     const accepted=candidate.name;
     if (doc.activeElement !== input) input.focus();
-    onAccept(accepted);
-    refresh();
+    if (dropdown) choose(accepted,false);
+    else {onAccept(accepted);refresh();}
   }
-  const hide=()=>{path.style.display='none';};
+  if (dropdown) {doc.defaultView.addEventListener('resize',refresh); parent.closest('.mt-tag-scroll')?.addEventListener('scroll',refresh);}
   input.addEventListener('blur',hide);
   const events = ['input','keyup','click','focus','scroll','compositionend'];
   for (const type of events) input.addEventListener(type, refresh);
   // Intercept Tab before editable-text commits the partially typed tag.
   parent.addEventListener('keydown', accept, true);
   refresh();
-  return { refresh, dispose() {
+  return { refresh, input, dispose() {
+    if (dropdown) {
+      doc.defaultView.removeEventListener('resize',refresh);
+      parent.closest('.mt-tag-scroll')?.removeEventListener('scroll',refresh);
+    }
     for (const type of events) input.removeEventListener(type, refresh);
     parent.removeEventListener('keydown', accept, true);
     input.removeEventListener('blur',hide); path.remove(); ghost.remove();
@@ -119,6 +206,7 @@ export class TagCompletions {
       this.fresh = true;
       this.native?.refresh();
       this.search?.refresh();
+      this.inline?.refresh();
     }
     catch (error) { Zotero.logError(error); }
     finally { this.loading = false; }
@@ -126,6 +214,7 @@ export class TagCompletions {
   destroy() {
     this.blur();
     this.search?.dispose();
+    this.inline?.dispose();
     this.popup?.removeEventListener('focusin', this.focus);
     this.popup?.removeEventListener('focusout', this.blur);
     this.popup?.removeEventListener('popuphidden', this.blur);

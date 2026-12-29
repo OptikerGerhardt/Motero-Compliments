@@ -20,6 +20,21 @@ import zlib
 ROOT = Path(__file__).resolve().parents[1]
 
 
+def epub_fixture(path):
+    with zipfile.ZipFile(path, 'w') as archive:
+        archive.writestr('mimetype', 'application/epub+zip')
+        archive.writestr('META-INF/container.xml', """<container version="1.0" xmlns="urn:oasis:names:tc:opendocument:xmlns:container"><rootfiles>
+            <rootfile full-path="package.opf" media-type="application/oebps-package+xml"/></rootfiles></container>""")
+        archive.writestr('package.opf', """<package xmlns="http://www.idpf.org/2007/opf" version="3.0" unique-identifier="id">
+            <metadata xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:identifier id="id">motero-epub-test</dc:identifier>
+            <dc:title>Fixture</dc:title><dc:language>en</dc:language></metadata>
+            <manifest><item id="a" href="a.xhtml" media-type="application/xhtml+xml"/>
+            <item id="b" href="b.xhtml" media-type="application/xhtml+xml"/></manifest>
+            <spine><itemref idref="a"/><itemref idref="b"/></spine></package>""")
+        for key, text in [('a','first pair second pair third'), ('b','another chapter begins')]:
+            archive.writestr(key+'.xhtml', '<html xmlns="http://www.w3.org/1999/xhtml"><head><title>Test</title></head><body><p>'+text+'</p></body></html>')
+
+
 def fixture(path, rich=False, count=None):
     objects = [b"<< /Type /Catalog /Pages 2 0 R >>", b"", b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>"]
     image_id = None
@@ -94,6 +109,7 @@ def main():
     if args.pdf:
         shutil.copyfile(args.pdf, pdf)
     else:
+        epub_fixture(runtime / 'fixture.epub')
         fixture(pdf, rich=args.rich_pdf, count=args.pages)
     version = json.loads((ROOT / 'package.json').read_text())["version"]
     xpi = args.upgrade_from or args.xpi or ROOT / f"dist/motero-compliments-{version}.xpi"

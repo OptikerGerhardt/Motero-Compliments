@@ -1,3 +1,25 @@
+# Verifikation für 0.13.0
+
+Der isolierte Desktop-Test erzeugt zusätzlich zur PDF ein EPUB mit zwei
+Kapiteln. Er prüft Wortpaare im EPUB, im PDF-Lesemodus und in der normalen
+PDF-Ansicht. Er wählt eine Textstelle aus, prüft Pause, Fortsetzung und
+Kapitelwechsel und schaltet die Paaranzeige in Zoteros Einstellungen um.
+
+Zu den UI-Prüfungen gehören die Sortierauswahl in der Bibliothek, die
+Seitenzahlprüfung in der geteilten Seitenleiste und die anklickbare
+Trefferliste für Untertags. Der Test vergleicht die Position der Palette vor
+und nach dem Anlegen der Markierung und liest den gespeicherten Kommentar
+sowie die Tags zurück. Für reproduzierbare Ergebnisse die beiden Zotero-
+Versionen nacheinander starten. Ein paralleler Linux-Durchlauf überschritt
+beim Öffnen der Einstellungen die Zeitgrenze.
+
+Die lokalen Modultests prüfen zusätzlich Wortgrenzen bei Inline-Formatierung,
+ausgeblendete Inhalte, OCR-Korrektur und die Wahl der aktiven Leseansicht.
+Der Vergleich von Motero main, Reader und eingebundenem Reader ergab dieselben
+Stände wie bei 0.12.0. Die Änderungen betreffen Desktop-Bedienelemente und
+Textauswahl. Keine Änderung des mobilen Datenformats, keine Android- oder
+Live-Sync-Prüfung.
+
 # Verifikation für 0.12.0
 
 Die Tests verwenden eine synthetische PDF mit 64 Seiten in isolierten

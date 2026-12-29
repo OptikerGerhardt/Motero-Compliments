@@ -57,6 +57,10 @@ export function pageWords(chars, viewport, bounds, rects, repair, known) {
     if (char.paragraphBreakAfter || char.lineBreakAfter) text += '\n';
     else if (char.spaceAfter) text += ' ';
   }
+  return textWords(text,start,end,repair,known);
+}
+
+export function textWords(text,start,end,repair,known) {
   const words = [];
   let first = -1, last = -1;
   for (const match of (repair ? joinOCR(text, known) : text).matchAll(/\S+/gu)) {

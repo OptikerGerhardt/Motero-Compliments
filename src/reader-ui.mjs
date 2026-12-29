@@ -18,7 +18,14 @@ export class ReaderUI {
       if (event.type === 'keydown' && !['Enter',' '].includes(event.key)) return;
       event.preventDefault();
       event.stopPropagation();
-      if (this.opening || state.doc.querySelector('.mt-folios')) return;
+      if (this.opening) return;
+      const panel = state.doc.querySelector('.mt-folios');
+      if (panel) {
+        if (!state.internal._state.sidebarOpen) state.internal.toggleSidebar(true);
+        this.sidebar.show('thumbnails',this.sidebar.lower.includes('thumbnails'));
+        panel.querySelector('input')?.focus();
+        return;
+      }
       this.opening = true;
       try {
         const view = state.activeView();
@@ -60,18 +67,6 @@ export class ReaderUI {
       dialog.showModal();
     };
     state.doc.addEventListener('keydown',this.chooseLabel,true);
-    this.orderMenu = event => {
-      const items = [...event.target.querySelectorAll('menuitem')];
-      const byLabel = label => items.find(node => node.getAttribute('label') === label);
-      const command = byLabel(state.t('RSVP ab hier', 'RSVP from here'));
-      if (!command) return;
-      const aloud = byLabel(state.internal._getString('reader-read-aloud-from-here'));
-      if (!aloud) return;
-      const previous = command.previousElementSibling;
-      if (previous?.localName === 'menuseparator' && !command.nextElementSibling) previous.remove();
-      aloud.after(command);
-    };
-    state.reader._popupset?.addEventListener('popupshowing', this.orderMenu);
     this.state = state; this.doc = state.doc;
     this.style = element(this.doc, 'style', READER_CSS, { 'data-motero-style': '' });
     this.doc.head.append(this.style);
@@ -310,7 +305,6 @@ export class ReaderUI {
   }
   destroy() {
     syncSidebarPins(this.state, true);
-    this.state.reader._popupset?.removeEventListener('popupshowing', this.orderMenu);
     this.doc.removeEventListener('keydown',this.chooseLabel,true);
     for(const node of this.doc.querySelectorAll('[data-mt-label]')) node.removeAttribute('data-mt-label');
     this.speed.destroy();
